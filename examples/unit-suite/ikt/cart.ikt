@@ -1,0 +1,20 @@
+unit "cart" {
+  require { total, applyDiscount } from "../src/cart.js"
+
+  test "adds up price times quantity" {
+    items = [{ price: 2, qty: 3 }, { price: 5, qty: 1 }]
+    assert.equal(total(items), 11)
+  }
+
+  test "a discount is a percentage" {
+    assert.equal(applyDiscount(200, 25), 150)
+  }
+
+  test "an impossible discount is refused" {
+    assert.throws "a discount over 100% should throw" {
+      applyDiscount(10, 150)
+    } catch (err) {
+      assert.equal(err.message, "bad discount")
+    }
+  }
+}

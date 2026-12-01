@@ -1,0 +1,23 @@
+suite todos {
+  state id
+
+  before {
+    res = client.todos.todosCreate({ title: "Buy milk" })
+    state.id = res.id
+  }
+
+  test "a created todo can be read back" [todos-get] {
+    res = client.todos.todosGet(state.id)
+    assert.shape(res, { id: "string", title: "string", done: "boolean" })
+    assert.equal(res.title, "Buy milk")
+    assert.equal(res.done, false)
+  }
+
+  test "an unknown todo is a 404" [todos-get] {
+    assert.throws "reading a missing todo should fail" {
+      client.todos.todosGet("nope")
+    } catch (err) {
+      assert.statusError(err, 404)
+    }
+  }
+}
