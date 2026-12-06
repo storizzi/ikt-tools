@@ -9,6 +9,48 @@ Because IKT is a compiler, a change to **generated output** is called out even w
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-06
+
+### Added
+- `ikt coverage`: what a project's `.ikt` tests cover, measured against an action catalog
+  (`[{id, method, …}]`, as `compile` takes) or a feature registry (`{version, features:
+  [{featureId, shortName, description, categories, parentIds}], notCovered}`). A test,
+  unit test or scenario covers each entry it names in the `[ids]` after its name. Per entry:
+  covered / partial / uncovered, **strong** or weak (does a tagged test check an outcome that
+  can be wrong: assertion strength, calls verified before the next write, refusal-only checks,
+  conditional assertions, steps expanded into scenarios), and, given `--results` (IKT run
+  JSON, a `getTestedActions()` map or JUnit), pass / fail / skip / compiled / not-run. Orphan
+  tags and catalog problems (unknown parents, cycles, duplicate ids) are reported. A parent
+  entry is covered only when all its children are, strong only when all are. Flags: `--json`,
+  `--strength`, `--untested-only`, `--scenario-gaps`, and gates `--strict`, `--min-coverage`,
+  `--min-strong`, `--require-fresh-results`, plus a ratchet (`--baseline`, `--exemptions`,
+  `--write-baseline`, `--exemptions-list`) that fails when an entry newly falls short or is now
+  fine. Settings can live in `ikt.project.js` (`coverage: {…}`). The engine is
+  `ikt-tools/tools/coverage` (and `tools/coverage-strength`). Guide:
+  [docs/IKT-COVERAGE-GUIDE.md](docs/IKT-COVERAGE-GUIDE.md).
+- Unit tests take `[ids]` like suite tests, optionally: `test "name" [a, b] { … }` in any `unit`,
+  statement-block or native (Swift/Kotlin).
+- `runtime/node`: each row of `runSuites()`'s `tests` carries `ids` when the test has them.
+  `runtime/python`: `Result.ids` (an attribute; `Result` is still a six-field tuple) in
+  `ikt_unit.py` and `ikt_api.py`, and `ikt_unit.write_junit` writes
+  `<property name="ikt.ids" value="a,b"/>` for a tagged test. `runtime/junit`'s `parseJunit`
+  returns each case's `suite`, `name` and `ids`.
+- `examples/todo-app`: `features.json` is a feature registry `ikt coverage` reads; each test is
+  tagged with the features it proves; `ikt.project.js` configures coverage, with a baseline;
+  `run.js --json` rows say which compiled form ran (`native-swift`, `scenario-python`, …) and
+  carry the tests' ids. `test/todo-app-features.test.js` now asks `ikt coverage` instead of
+  matching test names by hand, so a removed or untagged test fails it.
+
+### Changed
+- Inside an `[ids]` list a reserved word (`scenario`, `test`, `if`, …) is read as an id; it was a
+  syntax error.
+
+### Generated output
+- Only for unit tests that carry `[ids]` (untagged units compile byte-identically): the shared
+  Node runtime's `test("name", ['a', 'b'], …)` (was always `[]`); Python's
+  `test("name", _test_0, ids=["a", "b"])`; a `// covers: a, b` comment above the test in jest,
+  XCTest and Kotlin JUnit output.
+
 ## [0.5.1] — 2026-12-06
 
 ### Fixed
@@ -204,7 +246,8 @@ First version published as a package (to GitHub Packages).
   runtime dependencies.
 - `unit` suites compiled to Swift (XCTest) and Kotlin (JUnit).
 
-[Unreleased]: https://github.com/storizzi/ikt-tools/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/storizzi/ikt-tools/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/storizzi/ikt-tools/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/storizzi/ikt-tools/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/storizzi/ikt-tools/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/storizzi/ikt-tools/compare/v0.3.0...v0.4.0

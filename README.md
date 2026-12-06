@@ -362,8 +362,16 @@ ikt stats [project] [--tests]  # median / p90 / pass rate / trend per tier (and 
 ikt trend [project]            # what has got slower recently
 ikt history [project] [-n 20]
 ikt devices boot ios|android   # boot a simulator/emulator; the last run using it shuts it down
+ikt coverage [project] [--strict --min-coverage N --min-strong N --baseline F]
+                               # which catalog entries the tests' [ids] cover, and how strongly
 ikt --version
 ```
+
+`ikt coverage` measures the tests against an action catalog or a feature registry: a test covers
+an entry by carrying its id after its name (`test "…" [todos-get] { … }`, in suites, units and
+scenarios). It says what is covered, what is only weakly checked, which tags name nothing, and,
+given a run's results, how each entry's tests ran; its flags gate CI. See the
+[coverage guide](docs/IKT-COVERAGE-GUIDE.md).
 
 Run state lives in `~/.ikt`, or in `$IKT_STATE_HOME` if set. `IKT_KEEP_DEVICES=1` keeps booted
 devices after a run. `IKT_TRACE=1` traces generated calls and prints stack traces for non-assertion errors.
@@ -409,12 +417,14 @@ The generated code runs on these modules. All are importable as `ikt-tools/runti
 | `runtime/totp` | RFC 6238 codes, so a suite can complete a two-factor login |
 | `runtime/tiers`, `runs`, `devices`, `inventory`, `junit` | The `ikt` CLI's engine: tiers, run history, device leases |
 | `tools/compile`, `tools/prereqs` | Helpers for generate scripts and for checking prerequisites |
+| `tools/coverage`, `tools/coverage-strength` | The engine behind `ikt coverage`, for use from code |
 
 ## Documentation
 
 - [Language reference](docs/IKT-REFERENCE.md): every construct, builtin and assert, and which calls are awaited.
 - [Scenarios guide](docs/IKT-SCENARIOS-GUIDE.md): steps, scenarios, personas, browser and device UI tests.
 - [Unit guide](docs/IKT-UNIT-GUIDE.md): `unit` suites for Node, Python, Swift and Kotlin.
+- [Coverage guide](docs/IKT-COVERAGE-GUIDE.md): `ikt coverage`: tagging tests, catalogs and feature registries, covered vs strong, gating CI.
 - [Changelog](CHANGELOG.md) and [versioning policy](VERSIONING.md).
 
 ## Versioning

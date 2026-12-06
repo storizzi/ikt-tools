@@ -16,5 +16,5 @@ step "its label is" (label) {
 }
 
 step "it is removed" () {
-  try { client.todos.todosDelete(state.id) }
+  client.todos.todosDelete(state.id)
 }

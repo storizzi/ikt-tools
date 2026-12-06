@@ -82,6 +82,8 @@ function generateUnit(ast, options = {}) {
     lines.push(`class ${pascal(s.name)}GeneratedTest {`);
     s.tests.forEach((t, i) => {
       if (i > 0) lines.push('');
+      // JUnit have no place for a test's [ids]: a comment, for a reader.
+      if ((t.actionIds || []).length) lines.push(`    // covers: ${t.actionIds.join(', ')}`);
       lines.push(`    @Test fun ${funcName(t.name)}() {`);
       for (const e of t.expectations) lines.push(assertLine(type, e));
       lines.push('    }');

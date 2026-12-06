@@ -233,14 +233,15 @@ def run_modules(paths, context=None, pattern=None):
                                                   time.time() - t0))
                             break
                     if failed_before is None:
-                        for test_name, _ids, fn in tests:
+                        for test_name, ids, fn in tests:
                             t1 = time.time()
                             try:
                                 fn(ctx, assert_)
-                                results.append(Result(name, test_name, True, "", time.time() - t1))
+                                results.append(Result(name, test_name, True, "", time.time() - t1,
+                                                      ids=ids or ()))
                             except Exception as e:
                                 results.append(Result(name, test_name, False, _detail(e),
-                                                      time.time() - t1))
+                                                      time.time() - t1, ids=ids or ()))
                     for a in afters:
                         try:
                             a(ctx)

@@ -56,6 +56,8 @@ function generateUnit(ast, options = {}) {
     lines.push(`final class ${pascal(s.name)}GeneratedTests: XCTestCase {`);
     s.tests.forEach((t, i) => {
       if (i > 0) lines.push('');
+      // XCTest have no place for a test's [ids]: a comment, for a reader.
+      if ((t.actionIds || []).length) lines.push(`    // covers: ${t.actionIds.join(', ')}`);
       lines.push(`    func ${funcName(t.name)}() {`);
       for (const e of t.expectations) lines.push(assertLine(type, e));
       lines.push('    }');

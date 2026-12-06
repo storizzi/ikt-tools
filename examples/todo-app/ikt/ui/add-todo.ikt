@@ -13,7 +13,7 @@ profile "laptop" {
 }
 
 @ui
-scenario "Adding and completing a todo in the page" {
+scenario "Adding and completing a todo in the page" [ui-scenario, ui-profile, ui-eval-console] {
   given {
     use profile "laptop"
     browser.navigateTo("/")

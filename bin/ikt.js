@@ -12,6 +12,9 @@
  *   ikt history [project] [-n N]         finished runs
  *   ikt stats [project] [--tests]        typical durations, pass rate and trend per tier / scene (/ test)
  *   ikt trend [project] [--tests] [--min PCT]   what has got slower lately (default ≥ 25%)
+ *   ikt coverage [project] [--source D] [--catalog F] [--results F] [--json] [--strict] …
+ *                                        what the .ikt tests cover, against an action catalog or
+ *                                        feature registry (ikt coverage --help; docs/IKT-COVERAGE-GUIDE.md)
  *   ikt devices run|boot|cleanup|status  simulators / emulators (see ikt-devices)
  *   ikt --version                        the installed ikt-tools version
  */
@@ -124,6 +127,18 @@ switch (cmd) {
       median: runs.fmtMs(g.medianMs), p90: runs.fmtMs(g.p90Ms), last: g.last ? runs.fmtMs(g.last.durationMs) : '',
       trend: trendLabel(g.trendPct),
     })), ['project', 'runner', 'item', 'runs', 'pass', 'skip', 'median', 'p90', 'last', 'trend']);
+    break;
+  }
+  case 'coverage': {
+    // The project (by name or folder) is only looked up when the options don't say
+    // what to read; a folder with no ikt.project.js is fine with --source/--catalog.
+    const loadProject = (arg) => {
+      const p = inventory.findProject(arg || '.');
+      if (!p) { if (arg) throw new Error(`no project "${arg}" (see ikt projects, or ikt register <dir>)`); return null; }
+      return inventory.loadProject(p.root);
+    };
+    // exitCode, not exit(): a large --json report to a pipe would be cut short.
+    process.exitCode = require('../tools/coverage').main(rest, { loadProject });
     break;
   }
   case 'devices':

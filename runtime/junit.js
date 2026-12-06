@@ -36,7 +36,11 @@ const attr = (tag, name) => {
   return m ? m[1].replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : null;
 };
 
-/** Test cases in one JUnit XML document: [{ id, durationMs, status }]. */
+/**
+ * Test cases in one JUnit XML document: [{ id, durationMs, status, suite, name, ids? }].
+ * `ids` is a test's [ids] when the report carries them as
+ * <property name="ikt.ids" value="a,b"/> (IKT's Python runners write that).
+ */
 function parseJunit(xml) {
   const cases = [];
   const re = /<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
@@ -48,7 +52,10 @@ function parseJunit(xml) {
     const cls = attr(tag, 'classname');
     const time = parseFloat(attr(tag, 'time'));
     const status = /<(failure|error)\b/.test(body) ? 'fail' : /<skipped\b/.test(body) ? 'skip' : 'pass';
-    cases.push({ id: cls ? `${cls} › ${name}` : name, durationMs: Number.isFinite(time) ? Math.round(time * 1000) : null, status });
+    const c = { id: cls ? `${cls} › ${name}` : name, durationMs: Number.isFinite(time) ? Math.round(time * 1000) : null, status, suite: cls, name };
+    const prop = body.match(/<property\b[^>]*\bname\s*=\s*"ikt\.ids"[^>]*>/);
+    if (prop) c.ids = (attr(prop[0], 'value') || '').split(',').map((s) => s.trim()).filter(Boolean);
+    cases.push(c);
   }
   return cases;
 }
@@ -60,7 +67,8 @@ function collect(root, globs, sinceMs = 0) {
     for (const f of expandGlob(root, g)) {
       try {
         if (fs.statSync(f).mtimeMs + 1000 < sinceMs) continue;   // a report from an earlier run
-        tests.push(...parseJunit(fs.readFileSync(f, 'utf8')));
+        // Only what the run history keeps: id, duration, status.
+        tests.push(...parseJunit(fs.readFileSync(f, 'utf8')).map(({ id, durationMs, status }) => ({ id, durationMs, status })));
       } catch { /* unreadable report: no timings, never a failure */ }
     }
   }

@@ -1511,7 +1511,10 @@ function generateUnit(ast, options = {}) {
       (u.tests || []).forEach((t, ti) => {
         lines.push(`${indent(1)}def _test_${ti}():`);
         emitStatements(t.body || [], lines, 2, null);
-        lines.push(`${indent(1)}test("${escapeString(t.name, 'python')}", _test_${ti})`);
+        // A test's [ids] go to the runtime as ids=[…] (on its Result and in JUnit);
+        // without ids the call is unchanged.
+        const ids = (t.actionIds || []).map(id => `"${escapeString(id, 'python')}"`).join(', ');
+        lines.push(`${indent(1)}test("${escapeString(t.name, 'python')}", _test_${ti}${ids ? `, ids=[${ids}]` : ''})`);
         lines.push('');
       });
       if (!(u.tests || []).length) lines.push(`${indent(1)}pass`);

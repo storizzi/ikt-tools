@@ -6,7 +6,8 @@
 # ikt/api/tidying.ikt uses the things only Node and Python can.
 #
 # `client.todos.todosCreate(...)` is the action "todos-create" in actions.json.
-# The [todos-get] after a test's name says which actions the test covers.
+# The [todos-get] after a test's name says which actions the test covers; the
+# other ids there (api-suite-node, …) are the IKT features it proves (features.json).
 suite todos {
   state id
 
@@ -16,25 +17,25 @@ suite todos {
     state.id = res.id
   }
 
-  test "a new todo is stored with a clean title" [todos-get] {
+  test "a new todo is stored with a clean title" [todos-get, api-suite-node] {
     res = client.todos.todosGet(state.id)
     assert.equal(res.title, "Buy milk")
     assert.shape(res, { id: "string", title: "string", done: "boolean", label: "string" })
   }
 
-  test "a todo can be completed" [todos-complete, todos-get] {
+  test "a todo can be completed" [todos-complete, todos-get, api-actions, api-suite-bash] {
     client.todos.todosComplete(state.id)
     res = client.todos.todosGet(state.id)
     assert.equal(res.label, "done")
   }
 
-  test "the list includes it" [todos-list] {
+  test "the list includes it" [todos-list, api-hooks-state] {
     res = client.todos.todosList()
     assert.isArray(res)
     assert.notEmpty(res)
   }
 
-  test "an empty title is a 400" [todos-create] {
+  test "an empty title is a 400" [todos-create, api-suite-python] {
     assert.throws "an empty title should be refused" {
       client.todos.todosCreate({ title: "   " })
     } catch (err) {
@@ -42,7 +43,7 @@ suite todos {
     }
   }
 
-  test "an unknown todo is a 404" [todos-get] {
+  test "an unknown todo is a 404" [todos-get, assert-status-error] {
     assert.throws "reading a missing todo should fail" {
       client.todos.todosGet("no-such-id")
     } catch (err) {

@@ -2985,6 +2985,9 @@ function generateUnitFile(ast, options = {}) {
         }
       }
       for (const t of (unit.tests || [])) {
+        // jest's test() has nowhere to carry a test's ids: they go in a comment,
+        // for a reader (ikt coverage reads the .ikt source, not this file).
+        if ((t.actionIds || []).length) lines.push(`${indent(1)}// covers: ${t.actionIds.join(', ')}`);
         lines.push(`${indent(1)}test(${JSON.stringify(t.name)}, async () => {`);
         const tryLocals = collectTryLocals(t.body);
         const reassigned = collectReassigned(t.body);
@@ -3106,7 +3109,7 @@ function generateUnitShared(units, options = {}) {
         }
       }
       for (const t of (unit.tests || [])) {
-        lines.push(`${indent(1)}test(${JSON.stringify(t.name)}, [], async (ctx, assert) => {`);
+        lines.push(`${indent(1)}test(${JSON.stringify(t.name)}, [${(t.actionIds || []).map((id) => `'${id}'`).join(', ')}], async (ctx, assert) => {`);
         const tryLocals = collectTryLocals(t.body);
         const reassigned = collectReassigned(t.body);
         // Unit bodies: await every bare call (see emitAssignment) — the

@@ -396,6 +396,10 @@ function parse(tokens) {
     // Called with peek() === 'test'; sniffs WITHOUT consuming.
     let i = pos + 1;                                   // skip 'test'
     if ((tokens[i] || {}).type === T.STRING) i++;      // test name
+    if ((tokens[i] || {}).type === T.LBRACKET) {       // optional [ids]
+      while (tokens[i] && tokens[i].type !== T.RBRACKET && tokens[i].type !== T.EOF) i++;
+      i++;
+    }
     if ((tokens[i] || {}).type !== T.LBRACE) return false;
     i++;
     while (tokens[i] && (tokens[i].type === T.NEWLINE || tokens[i].type === T.COMMENT)) i++;
@@ -641,8 +645,31 @@ function parse(tokens) {
   function parseUnitTest() {
     expect('test');
     const name = expect(T.STRING, 'Expected test name string').value;
+    const actionIds = parseOptionalIdList();
     const body = parseBlock();
-    return AST.UnitTest(name, { body });
+    return AST.UnitTest(name, { body, actionIds });
+  }
+
+  // `[id, id]` after a unit test's name: what the test covers (features, actions —
+  // whatever catalog `ikt coverage` is given). Optional in a unit, unlike a suite
+  // test, because unit tests usually cover code rather than a catalogued action.
+  function parseOptionalIdList() {
+    const ids = [];
+    if (peek() !== T.LBRACKET) return ids;
+    advance(); // '['
+    skipNewlines();
+    if (peek() !== T.RBRACKET) {
+      ids.push(parseActionId());
+      while (match(T.COMMA)) {
+        skipNewlines();
+        if (peek() === T.RBRACKET) break;
+        ids.push(parseActionId());
+        skipNewlines();
+      }
+    }
+    skipNewlines();
+    expect(T.RBRACKET, "Expected ']' after the test's ids");
+    return ids;
   }
 
   // --- Native unit tests (restricted `expect Type fn(args) op literal` form → XCTest / JUnit) ---
@@ -650,6 +677,7 @@ function parse(tokens) {
   function parseNativeUnitTest() {
     expect('test');
     const name = expect(T.STRING, 'Expected test name string').value;
+    const actionIds = parseOptionalIdList();
     expect(T.LBRACE, "Expected '{' after unit test name");
     skipNewlines();
 
@@ -672,7 +700,7 @@ function parse(tokens) {
       skipNewlines();
     }
     expect(T.RBRACE, "Expected '}' to close unit test");
-    return AST.UnitTest(name, { expectations });
+    return AST.UnitTest(name, { expectations, actionIds });
   }
 
   function parseUnitLiteral() {
@@ -782,6 +810,9 @@ function parse(tokens) {
     if (peek() === T.STRING) {
       return advance().value;
     }
+    // Inside the brackets an id can only be an id, so a reserved word is one too
+    // (a feature called `scenario` or `test`), not a syntax error.
+    if (isKeywordType(peek())) return advance().value;
     return expect(T.IDENT, 'Expected action ID').value;
   }
 

@@ -7,7 +7,10 @@ background {
 }
 
 @smoke
-scenario "Completing a todo" [todos-create, todos-complete, todos-get] {
+# The ids after a scenario's name: actions it drives (actions.json) and the IKT
+# features it proves (features.json). `ikt coverage` reads them.
+scenario "Completing a todo" [todos-create, todos-complete, todos-get,
+    scenario, scenario-steps, scenario-tags, scenario-and, scenario-after, scenario-python] {
   state id
   given "a todo exists" ("Buy milk")
   when "it is completed" ()
@@ -22,7 +25,7 @@ scenario "Completing a todo" [todos-create, todos-complete, todos-get] {
   }
 }
 
-scenario "Removing a todo" [todos-create, todos-delete, todos-list] {
+scenario "Removing a todo" [todos-create, todos-delete, todos-list, scenario-expect, scenario-background] {
   state id
   given "a todo exists" ("Water plants")
   when "it is removed" ()
@@ -33,7 +36,7 @@ scenario "Removing a todo" [todos-create, todos-delete, todos-list] {
 }
 
 # Data-driven: one scenario, run once per row (each row is its own test).
-scenario "Titles are cleaned" with (typed, stored) [
+scenario "Titles are cleaned" [todos-create, todos-delete, scenario-data-driven, scenario-data-driven-python] with (typed, stored) [
   ("  Buy   milk ", "Buy milk"),
   ("Tea", "Tea"),
   ("\tCall   Mum\n", "Call Mum"),

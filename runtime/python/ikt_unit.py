@@ -50,7 +50,20 @@ from xml.sax.saxutils import escape, quoteattr
 
 # `skipped` is last and defaults to False, so a host that builds or unpacks
 # five-field Results keeps working.
-Result = namedtuple("Result", "unit test ok detail seconds skipped", defaults=(False,))
+_ResultFields = namedtuple("Result", "unit test ok detail seconds skipped", defaults=(False,))
+
+
+class Result(_ResultFields):
+    """One test's outcome. `ids` is the test's [ids] from the .ikt source (what
+    it covers, for `ikt coverage`): an attribute, not a seventh field, so a host
+    that unpacks six fields keeps working. Empty when the test has none."""
+    ids = ()
+
+    def __new__(cls, *args, ids=(), **kwargs):
+        r = super().__new__(cls, *args, **kwargs)
+        if ids:
+            r.ids = tuple(ids)
+        return r
 
 _REGISTRY = []   # [_Unit]
 
@@ -586,9 +599,12 @@ class _Unit:
         self.before_all_hooks, self.after_all_hooks = [], []
         self.before_each_hooks, self.after_each_hooks = [], []
         self.mocks = []          # [(target, {name: MockFn})]
+        self.ids = {}            # {fn: (ids…)} — a test's [ids], when it has any
 
-    def __call__(self, test_name, fn):
+    def __call__(self, test_name, fn, ids=None):
         self.tests.append((test_name, fn))
+        if ids:
+            self.ids[fn] = tuple(ids)
 
     def before_all(self, fn):
         self.before_all_hooks.append(fn)
@@ -705,18 +721,19 @@ def _run_unit(u, pattern, results):
         setup_seconds = time.time() - t0
 
         for test_name, fn in tests:
+            ids = u.ids.get(fn, ())
             if setup_skip is not None:
-                results.append(Result(u.name, test_name, True, setup_skip, 0.0, True))
+                results.append(Result(u.name, test_name, True, setup_skip, 0.0, True, ids=ids))
                 continue
             if setup_fail is not None:
-                results.append(Result(u.name, test_name, False, setup_fail, setup_seconds))
+                results.append(Result(u.name, test_name, False, setup_fail, setup_seconds, ids=ids))
                 continue
             for _target, members in u.mocks:
                 for double in members.values():
                     double._reset()
             t0 = time.time()
             ok, skipped, detail = _run_test(u, test_name, fn)
-            results.append(Result(u.name, test_name, ok, detail, time.time() - t0, skipped))
+            results.append(Result(u.name, test_name, ok, detail, time.time() - t0, skipped, ids=ids))
     finally:
         teardown = []
         t0 = time.time()
@@ -772,7 +789,9 @@ def counts(results):
 
 def write_junit(results, path, name="ikt-unit"):
     """Write `results` as JUnit XML: one <testsuite> per unit, a skipped test
-    as <skipped message="reason"/>, a failure as <failure message=…>detail</failure>."""
+    as <skipped message="reason"/>, a failure as <failure message=…>detail</failure>.
+    A test with [ids] carries them as <property name="ikt.ids" value="a,b"/>
+    (what `ikt coverage --results` reads)."""
     by_unit = {}
     for r in results:
         by_unit.setdefault(r.unit, []).append(r)
@@ -788,11 +807,15 @@ def write_junit(results, path, name="ikt-unit"):
         for r in rs:
             head = (f'    <testcase classname={quoteattr(unit_name)} name={quoteattr(r.test)} '
                     f'time="{r.seconds:.3f}"')
+            props = (f'<properties><property name="ikt.ids" value={quoteattr(",".join(r.ids))}/></properties>'
+                     if getattr(r, "ids", ()) else '')
             if r.skipped:
-                out.append(f'{head}><skipped message={quoteattr(r.detail)}/></testcase>')
+                out.append(f'{head}>{props}<skipped message={quoteattr(r.detail)}/></testcase>')
             elif not r.ok:
                 first = (r.detail.strip().splitlines() or ["failed"])[-1]
-                out.append(f'{head}><failure message={quoteattr(first)}>{escape(r.detail)}</failure></testcase>')
+                out.append(f'{head}>{props}<failure message={quoteattr(first)}>{escape(r.detail)}</failure></testcase>')
+            elif props:
+                out.append(f'{head}>{props}</testcase>')
             else:
                 out.append(f'{head}/>')
         out.append('  </testsuite>')

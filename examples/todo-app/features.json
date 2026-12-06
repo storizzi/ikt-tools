@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Every IKT feature this example exercises, and the one test that proves it works. test/todo-app-features.test.js runs generate.js and run.js --json, then checks each entry. `kind` is run.js's kind; `test` is \"<unit or suite> › <test>\" as run.js reports it; `runs` is \"always\" (must pass), \"if-tool:<tool>[,<tool>]\" (must pass when helpers/tools.js finds the tools, must be reported skipped when not) or \"compile-only\" (must compile). `expect: \"skip\"` marks a test whose whole point is to be skipped.",
+  "about": "Every IKT feature this example exercises: a feature registry that `ikt coverage` reads (with actions.json; see ikt.project.js). A test proves a feature by carrying its featureId in the [ids] after its name. test/todo-app-features.test.js runs generate.js, run.js --json and `ikt coverage --results`, and checks each feature: covered (some test is tagged with it), and its tagged test ran in its `kind` (run.js names the kinds) as `runs` says: \"always\" (must pass), \"if-tool:<tool>[,<tool>]\" (must pass when helpers/tools.js finds the tools, must be reported skipped when not) or \"compile-only\" (must compile). `expect: \"skip\"` marks a test whose whole point is to be skipped. notCovered lists what this example does not show, and why.",
   "features": [
     {
       "featureId": "unit-node",
@@ -9,8 +9,6 @@
       "categories": ["unit"],
       "parentIds": [],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "titles › extra spaces are taken out",
       "runs": "always"
     },
     {
@@ -20,8 +18,6 @@
       "categories": ["unit"],
       "parentIds": ["unit-node"],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "titles › extra spaces are taken out",
       "runs": "always"
     },
     {
@@ -31,8 +27,6 @@
       "categories": ["unit", "python"],
       "parentIds": [],
       "kind": "unit-python",
-      "source": "ikt/units/rules.ikt",
-      "test": "titles › extra spaces are taken out",
       "runs": "if-tool:python3"
     },
     {
@@ -42,8 +36,6 @@
       "categories": ["assert"],
       "parentIds": [],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "titles › the summary counts done and open todos",
       "runs": "always"
     },
     {
@@ -53,8 +45,6 @@
       "categories": ["assert", "unit"],
       "parentIds": [],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "titles › a title that is only spaces is refused",
       "runs": "always"
     },
     {
@@ -64,8 +54,6 @@
       "categories": ["assert", "unit", "python"],
       "parentIds": ["assert-throws"],
       "kind": "unit-python",
-      "source": "ikt/units/rules.ikt",
-      "test": "titles › a long title is refused, naming the limit",
       "runs": "if-tool:python3"
     },
     {
@@ -75,8 +63,6 @@
       "categories": ["assert"],
       "parentIds": [],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "titles › the summary counts done and open todos",
       "runs": "always"
     },
     {
@@ -86,8 +72,6 @@
       "categories": ["assert", "python"],
       "parentIds": ["assert-shape"],
       "kind": "unit-python",
-      "source": "ikt/units/rules.ikt",
-      "test": "titles › the summary counts done and open todos",
       "runs": "if-tool:python3"
     },
     {
@@ -97,8 +81,6 @@
       "categories": ["assert", "api"],
       "parentIds": ["assert-shape"],
       "kind": "api-node",
-      "source": "ikt/api/tidying.ikt",
-      "test": "tidying › every todo has exactly the fields the page uses",
       "runs": "always"
     },
     {
@@ -108,8 +90,6 @@
       "categories": ["unit"],
       "parentIds": [],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "due dates › a todo due today says so",
       "runs": "always"
     },
     {
@@ -119,8 +99,6 @@
       "categories": ["unit"],
       "parentIds": ["patch"],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "due dates › the patch is gone in the next test",
       "runs": "always"
     },
     {
@@ -130,8 +108,6 @@
       "categories": ["unit", "python"],
       "parentIds": ["patch"],
       "kind": "unit-python",
-      "source": "ikt/units/rules.ikt",
-      "test": "due dates › a todo due today says so",
       "runs": "if-tool:python3"
     },
     {
@@ -141,8 +117,6 @@
       "categories": ["unit", "python"],
       "parentIds": ["patch"],
       "kind": "unit-python",
-      "source": "ikt/units/python-only.ikt",
-      "test": "settings from the environment › is gone in the next",
       "runs": "if-tool:python3"
     },
     {
@@ -152,8 +126,6 @@
       "categories": ["unit"],
       "parentIds": [],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "a day of todos › the hooks gave this test a list",
       "runs": "always"
     },
     {
@@ -163,8 +135,6 @@
       "categories": ["unit"],
       "parentIds": ["hooks"],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "a day of todos › the hooks gave this test a list",
       "runs": "always"
     },
     {
@@ -174,8 +144,6 @@
       "categories": ["unit"],
       "parentIds": ["hooks"],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "a day of todos › the next test gets a fresh list",
       "runs": "always"
     },
     {
@@ -185,8 +153,6 @@
       "categories": ["unit"],
       "parentIds": ["hooks"],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "a day of todos › the next test gets a fresh list",
       "runs": "always"
     },
     {
@@ -196,8 +162,6 @@
       "categories": ["unit"],
       "parentIds": ["hooks"],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "a day of todos › the next test gets a fresh list",
       "runs": "always"
     },
     {
@@ -207,8 +171,6 @@
       "categories": ["unit"],
       "parentIds": ["hooks"],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "a day of todos › the hooks gave this test a list",
       "runs": "always"
     },
     {
@@ -218,8 +180,6 @@
       "categories": ["unit", "python"],
       "parentIds": ["hooks"],
       "kind": "unit-python",
-      "source": "ikt/units/rules.ikt",
-      "test": "a day of todos › the next test gets a fresh list",
       "runs": "if-tool:python3"
     },
     {
@@ -229,8 +189,6 @@
       "categories": ["unit"],
       "parentIds": [],
       "kind": "unit-node",
-      "source": "ikt/units/rules.ikt",
-      "test": "not yet › titles in right-to-left scripts",
       "runs": "always",
       "expect": "skip"
     },
@@ -241,8 +199,6 @@
       "categories": ["unit", "python"],
       "parentIds": ["skip"],
       "kind": "unit-python",
-      "source": "ikt/units/rules.ikt",
-      "test": "not yet › titles in right-to-left scripts",
       "runs": "if-tool:python3",
       "expect": "skip"
     },
@@ -253,8 +209,6 @@
       "categories": ["unit", "python"],
       "parentIds": [],
       "kind": "unit-python",
-      "source": "ikt/units/python-only.ikt",
-      "test": "a pinned clock (mock) › the label uses the mocked today()",
       "runs": "if-tool:python3"
     },
     {
@@ -264,8 +218,6 @@
       "categories": ["unit", "python"],
       "parentIds": ["mock"],
       "kind": "unit-python",
-      "source": "ikt/units/python-only.ikt",
-      "test": "a pinned clock (mock) › calls are counted per test, and a mock can be reprogrammed",
       "runs": "if-tool:python3"
     },
     {
@@ -275,8 +227,6 @@
       "categories": ["unit", "python"],
       "parentIds": [],
       "kind": "unit-python",
-      "source": "ikt/units/python-only.ikt",
-      "test": "exporting todos › todos are written as JSON",
       "runs": "if-tool:python3"
     },
     {
@@ -286,8 +236,6 @@
       "categories": ["unit", "python"],
       "parentIds": ["helper-module"],
       "kind": "unit-python",
-      "source": "ikt/units/python-only.ikt",
-      "test": "exporting todos › each test gets a fresh folder, and the last one was removed",
       "runs": "if-tool:python3"
     },
     {
@@ -297,8 +245,6 @@
       "categories": ["unit", "python"],
       "parentIds": ["helper-module", "skip"],
       "kind": "unit-python",
-      "source": "ikt/units/python-only.ikt",
-      "test": "exporting todos › the export can be committed with git",
       "runs": "if-tool:python3,git"
     },
     {
@@ -308,8 +254,6 @@
       "categories": ["unit", "python"],
       "parentIds": ["helper-module", "skip"],
       "kind": "unit-python",
-      "source": "ikt/units/python-only.ikt",
-      "test": "exporting todos › the export can be written as YAML",
       "runs": "if-tool:python3,pyyaml"
     },
     {
@@ -319,8 +263,6 @@
       "categories": ["unit", "python"],
       "parentIds": ["helper-module", "skip"],
       "kind": "unit-python",
-      "source": "ikt/units/python-only.ikt",
-      "test": "exporting todos › reminders are sent",
       "runs": "if-tool:python3",
       "expect": "skip"
     },
@@ -330,9 +272,7 @@
       "description": "A native unit compiled to an XCTest class and run with `swift test` against native/TodoRules.swift.",
       "categories": ["unit", "native"],
       "parentIds": [],
-      "kind": "native",
-      "source": "ikt/native/todo-rules.ikt",
-      "test": "TodoRules (Swift) › days until due become words",
+      "kind": "native-swift",
       "runs": "if-tool:swift"
     },
     {
@@ -341,9 +281,7 @@
       "description": "`titleFits(length: 60)`: Swift keeps the label, Kotlin drops it.",
       "categories": ["unit", "native"],
       "parentIds": ["native-swift"],
-      "kind": "native",
-      "source": "ikt/native/todo-rules.ikt",
-      "test": "TodoRules (Swift) › a title fits when it is 60 characters or fewer",
+      "kind": "native-swift",
       "runs": "if-tool:swift"
     },
     {
@@ -352,9 +290,7 @@
       "description": "`== 0.3333 eps 1e-4`: a floating-point answer checked to a tolerance.",
       "categories": ["unit", "native"],
       "parentIds": ["native-swift"],
-      "kind": "native",
-      "source": "ikt/native/todo-rules.ikt",
-      "test": "TodoRules (Swift) › the share of todos done",
+      "kind": "native-swift",
       "runs": "if-tool:swift"
     },
     {
@@ -363,9 +299,7 @@
       "description": "The same unit compiled to a JUnit class (needs a Gradle project to run).",
       "categories": ["unit", "native"],
       "parentIds": [],
-      "kind": "native",
-      "source": "ikt/native/todo-rules.ikt",
-      "test": "TodoRules (Kotlin) › days until due become words",
+      "kind": "native-kotlin",
       "runs": "compile-only"
     },
     {
@@ -375,8 +309,6 @@
       "categories": ["api"],
       "parentIds": [],
       "kind": "api-node",
-      "source": "ikt/api/todos.ikt",
-      "test": "todos › a new todo is stored with a clean title",
       "runs": "always"
     },
     {
@@ -386,8 +318,6 @@
       "categories": ["api"],
       "parentIds": ["api-suite-node"],
       "kind": "api-node",
-      "source": "ikt/api/todos.ikt",
-      "test": "todos › a todo can be completed",
       "runs": "always"
     },
     {
@@ -397,8 +327,6 @@
       "categories": ["api"],
       "parentIds": ["api-suite-node"],
       "kind": "api-node",
-      "source": "ikt/api/todos.ikt",
-      "test": "todos › the list includes it",
       "runs": "always"
     },
     {
@@ -408,8 +336,6 @@
       "categories": ["assert", "api"],
       "parentIds": ["assert-throws"],
       "kind": "api-node",
-      "source": "ikt/api/todos.ikt",
-      "test": "todos › an unknown todo is a 404",
       "runs": "always"
     },
     {
@@ -419,8 +345,6 @@
       "categories": ["api", "python"],
       "parentIds": ["api-suite-node"],
       "kind": "api-python",
-      "source": "ikt/api/todos.ikt",
-      "test": "todos › an empty title is a 400",
       "runs": "if-tool:python3"
     },
     {
@@ -430,8 +354,6 @@
       "categories": ["api", "bash"],
       "parentIds": ["api-suite-node"],
       "kind": "api-bash",
-      "source": "ikt/api/todos.ikt",
-      "test": "todos › a todo can be completed",
       "runs": "if-tool:bash,curl,jq"
     },
     {
@@ -441,8 +363,6 @@
       "categories": ["api", "expressions"],
       "parentIds": [],
       "kind": "api-node",
-      "source": "ikt/api/tidying.ikt",
-      "test": "tidying › a date in the past is overdue, no date is no date",
       "runs": "always"
     },
     {
@@ -452,8 +372,6 @@
       "categories": ["api", "builtins"],
       "parentIds": [],
       "kind": "api-node",
-      "source": "ikt/api/tidying.ikt",
-      "test": "tidying › a date in the past is overdue, no date is no date",
       "runs": "always"
     },
     {
@@ -463,8 +381,6 @@
       "categories": ["api", "builtins", "python"],
       "parentIds": ["builtin-iso-date"],
       "kind": "api-python",
-      "source": "ikt/api/tidying.ikt",
-      "test": "tidying › a date in the past is overdue, no date is no date",
       "runs": "if-tool:python3"
     },
     {
@@ -474,8 +390,6 @@
       "categories": ["assert", "api"],
       "parentIds": [],
       "kind": "api-node",
-      "source": "ikt/api/tidying.ikt",
-      "test": "tidying › the summary adds up",
       "runs": "always"
     },
     {
@@ -485,8 +399,6 @@
       "categories": ["api", "builtins"],
       "parentIds": [],
       "kind": "api-node",
-      "source": "ikt/api/tidying.ikt",
-      "test": "tidying › tidying removes done todos, a moment later",
       "runs": "always"
     },
     {
@@ -496,8 +408,6 @@
       "categories": ["api", "builtins", "python"],
       "parentIds": ["wait-until"],
       "kind": "api-python",
-      "source": "ikt/api/tidying.ikt",
-      "test": "tidying › tidying removes done todos, a moment later",
       "runs": "if-tool:python3"
     },
     {
@@ -507,8 +417,6 @@
       "categories": ["api", "expressions"],
       "parentIds": [],
       "kind": "api-node",
-      "source": "ikt/api/tidying.ikt",
-      "test": "tidying › each open todo still has a label",
       "runs": "always"
     },
     {
@@ -517,9 +425,7 @@
       "description": "A scenario: one test that runs its clauses top to bottom.",
       "categories": ["scenario"],
       "parentIds": [],
-      "kind": "scenario",
-      "source": "ikt/scenarios/todos.ikt",
-      "test": "Completing a todo › Completing a todo",
+      "kind": "scenario-node",
       "runs": "always"
     },
     {
@@ -528,9 +434,7 @@
       "description": "`given \"a todo exists\" (\"Buy milk\")` calls a step from ikt/steps/todo-steps.ikt; steps share the scenario's state.",
       "categories": ["scenario"],
       "parentIds": ["scenario"],
-      "kind": "scenario",
-      "source": "ikt/steps/todo-steps.ikt",
-      "test": "Completing a todo › Completing a todo",
+      "kind": "scenario-node",
       "runs": "always"
     },
     {
@@ -539,9 +443,7 @@
       "description": "`@smoke` on a scenario.",
       "categories": ["scenario"],
       "parentIds": ["scenario"],
-      "kind": "scenario",
-      "source": "ikt/scenarios/todos.ikt",
-      "test": "Completing a todo › Completing a todo",
+      "kind": "scenario-node",
       "runs": "always"
     },
     {
@@ -550,9 +452,7 @@
       "description": "`and { ... }` continues the clause before it.",
       "categories": ["scenario"],
       "parentIds": ["scenario"],
-      "kind": "scenario",
-      "source": "ikt/scenarios/todos.ikt",
-      "test": "Completing a todo › Completing a todo",
+      "kind": "scenario-node",
       "runs": "always"
     },
     {
@@ -561,9 +461,7 @@
       "description": "Cleanup that runs even when a clause failed.",
       "categories": ["scenario"],
       "parentIds": ["scenario"],
-      "kind": "scenario",
-      "source": "ikt/scenarios/todos.ikt",
-      "test": "Completing a todo › Completing a todo",
+      "kind": "scenario-node",
       "runs": "always"
     },
     {
@@ -572,9 +470,7 @@
       "description": "`expect` (and `should`) are other names for `then`.",
       "categories": ["scenario"],
       "parentIds": ["scenario"],
-      "kind": "scenario",
-      "source": "ikt/scenarios/todos.ikt",
-      "test": "Removing a todo › Removing a todo",
+      "kind": "scenario-node",
       "runs": "always"
     },
     {
@@ -583,9 +479,7 @@
       "description": "Runs before every scenario in the file; here it records how many todos there were.",
       "categories": ["scenario"],
       "parentIds": ["scenario"],
-      "kind": "scenario",
-      "source": "ikt/scenarios/todos.ikt",
-      "test": "Removing a todo › Removing a todo",
+      "kind": "scenario-node",
       "runs": "always"
     },
     {
@@ -594,9 +488,7 @@
       "description": "`scenario \"...\" with (typed, stored) [ (...), ... ]`: one test per row.",
       "categories": ["scenario"],
       "parentIds": ["scenario"],
-      "kind": "scenario",
-      "source": "ikt/scenarios/todos.ikt",
-      "test": "Titles are cleaned [Tea, Tea] › Titles are cleaned [Tea, Tea]",
+      "kind": "scenario-node",
       "runs": "always"
     },
     {
@@ -605,9 +497,7 @@
       "description": "The same scenarios and steps compiled to Python and run on ikt_api.",
       "categories": ["scenario", "python"],
       "parentIds": ["scenario"],
-      "kind": "scenario",
-      "source": "ikt/scenarios/todos.ikt",
-      "test": "Completing a todo (python) › Completing a todo",
+      "kind": "scenario-python",
       "runs": "if-tool:python3"
     },
     {
@@ -616,9 +506,7 @@
       "description": "The rows in Python, each with the file's background.",
       "categories": ["scenario", "python"],
       "parentIds": ["scenario-data-driven", "scenario-python"],
-      "kind": "scenario",
-      "source": "ikt/scenarios/todos.ikt",
-      "test": "Titles are cleaned [Tea, Tea] (python) › Titles are cleaned [Tea, Tea]",
+      "kind": "scenario-python",
       "runs": "if-tool:python3"
     },
     {
@@ -628,8 +516,6 @@
       "categories": ["scenario", "ui"],
       "parentIds": ["scenario"],
       "kind": "ui",
-      "source": "ikt/ui/add-todo.ikt",
-      "test": "browser › Adding and completing a todo in the page",
       "runs": "if-tool:playwright"
     },
     {
@@ -639,8 +525,6 @@
       "categories": ["scenario", "ui"],
       "parentIds": ["ui-scenario"],
       "kind": "ui",
-      "source": "ikt/ui/add-todo.ikt",
-      "test": "browser › Adding and completing a todo in the page",
       "runs": "if-tool:playwright"
     },
     {
@@ -650,8 +534,6 @@
       "categories": ["scenario", "ui"],
       "parentIds": ["ui-scenario"],
       "kind": "ui",
-      "source": "ikt/ui/add-todo.ikt",
-      "test": "browser › Adding and completing a todo in the page",
       "runs": "if-tool:playwright"
     },
     {
@@ -661,26 +543,69 @@
       "categories": ["scenario", "ui"],
       "parentIds": ["ui-scenario"],
       "kind": "ui",
-      "source": "ikt/ui/empty-title.ikt",
-      "test": "browser › An empty title shows the server's message",
       "runs": "if-tool:playwright"
     }
   ],
   "notCovered": [
-    { "id": "mobile-simulators", "why": "Driving iOS simulators and Android emulators (runtime/touch, screen.*, device.*) needs Xcode/Android SDK and an app; the to-do app is a web page. The @ui scenario uses the same scenario style a mobile one would." },
-    { "id": "jest-runtime", "why": "Units compile to jest too (the default for lang: 'node'), but jest is a dependency this example avoids; runtime: 'shared' is used instead (and patch()/skip() need it)." },
-    { "id": "personas-seeding", "why": "Personas (persona blocks, seed persona, ctx.persona) need a store to seed; the to-do server keeps nothing but a list." },
-    { "id": "as-blocks", "why": "Cross-user `as` blocks need users and sign-in; the to-do server has neither." },
-    { "id": "stubs", "why": "Stubs replace outside services; the to-do server calls none." },
-    { "id": "store-validation", "why": "store.* and MongoDB validation check a database; the to-do server keeps its list in memory." },
-    { "id": "websockets", "why": "ws.* needs a WebSocket endpoint; the to-do server has none." },
-    { "id": "file-uploads", "why": "file() uploads need an upload endpoint; the to-do server takes JSON only." },
-    { "id": "totp", "why": "TOTP codes belong to 2FA sign-in, which the to-do server doesn't have." },
-    { "id": "mcp-tools", "why": "ctx.mcp drives an MCP server end to end; the to-do app isn't one." },
-    { "id": "with-config-flags", "why": "Suite-level `with config` / `with flags` variation needs a server with configuration to vary." },
-    { "id": "cross-file-imports", "why": "import persona / import scenario / run scenario build on personas and multi-file scenario sets; one scenario file is enough here." },
-    { "id": "test-plans", "why": "Test plans organise many suites across a project; one example app has too few to show them meaningfully." },
-    { "id": "project-tiers", "why": "ikt.project.js and `ikt test` need the project registered in ~/.ikt/inventory.json, a change outside this folder; run.js plays that part here." },
-    { "id": "kotlin-run", "why": "The Kotlin JUnit file is generated but not run: that needs a Gradle project and a JDK (see the README for how to drop it into one)." }
+    {
+      "id": "mobile-simulators",
+      "why": "Driving iOS simulators and Android emulators (runtime/touch, screen.*, device.*) needs Xcode/Android SDK and an app; the to-do app is a web page. The @ui scenario uses the same scenario style a mobile one would."
+    },
+    {
+      "id": "jest-runtime",
+      "why": "Units compile to jest too (the default for lang: 'node'), but jest is a dependency this example avoids; runtime: 'shared' is used instead (and patch()/skip() need it)."
+    },
+    {
+      "id": "personas-seeding",
+      "why": "Personas (persona blocks, seed persona, ctx.persona) need a store to seed; the to-do server keeps nothing but a list."
+    },
+    {
+      "id": "as-blocks",
+      "why": "Cross-user `as` blocks need users and sign-in; the to-do server has neither."
+    },
+    {
+      "id": "stubs",
+      "why": "Stubs replace outside services; the to-do server calls none."
+    },
+    {
+      "id": "store-validation",
+      "why": "store.* and MongoDB validation check a database; the to-do server keeps its list in memory."
+    },
+    {
+      "id": "websockets",
+      "why": "ws.* needs a WebSocket endpoint; the to-do server has none."
+    },
+    {
+      "id": "file-uploads",
+      "why": "file() uploads need an upload endpoint; the to-do server takes JSON only."
+    },
+    {
+      "id": "totp",
+      "why": "TOTP codes belong to 2FA sign-in, which the to-do server doesn't have."
+    },
+    {
+      "id": "mcp-tools",
+      "why": "ctx.mcp drives an MCP server end to end; the to-do app isn't one."
+    },
+    {
+      "id": "with-config-flags",
+      "why": "Suite-level `with config` / `with flags` variation needs a server with configuration to vary."
+    },
+    {
+      "id": "cross-file-imports",
+      "why": "import persona / import scenario / run scenario build on personas and multi-file scenario sets; one scenario file is enough here."
+    },
+    {
+      "id": "test-plans",
+      "why": "Test plans organise many suites across a project; one example app has too few to show them meaningfully."
+    },
+    {
+      "id": "project-tiers",
+      "why": "ikt.project.js here only configures `ikt coverage`: tiers and `ikt test` need the project registered in ~/.ikt/inventory.json, a change outside this folder; run.js plays that part."
+    },
+    {
+      "id": "kotlin-run",
+      "why": "The Kotlin JUnit file is generated but not run: that needs a Gradle project and a JDK (see the README for how to drop it into one)."
+    }
   ]
 }

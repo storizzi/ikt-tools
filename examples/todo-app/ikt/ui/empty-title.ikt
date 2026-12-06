@@ -7,7 +7,7 @@ profile "laptop" {
 }
 
 @ui
-scenario "An empty title shows the server's message" {
+scenario "An empty title shows the server's message" [ui-error-message] {
   given {
     use profile "laptop"
     browser.navigateTo("/")

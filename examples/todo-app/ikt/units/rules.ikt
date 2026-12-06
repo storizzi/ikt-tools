@@ -2,16 +2,18 @@
 #   to JavaScript, testing rules/todo_rules.js  (generated/node/units/rules.test.js)
 #   to Python,     testing rules/todo_rules.py  (generated/python/units/rules.py)
 # `require` names the module without an extension; generate.js adds .js or .py.
+# The [ids] after a test's name are the IKT features it proves (features.json);
+# `ikt coverage` reads them, and test/todo-app-features.test.js checks each one ran.
 
 # 1. Plain tests: call a function, check the answer.
 unit "titles" {
   require rules from "../../rules/todo_rules"
 
-  test "extra spaces are taken out" {
+  test "extra spaces are taken out" [unit-node, unit-require, unit-python] {
     assert.equal(rules.cleanTitle("  Buy   milk "), "Buy milk")
   }
 
-  test "a title that is only spaces is refused" {
+  test "a title that is only spaces is refused" [assert-throws] {
     # assert.throws: the block MUST throw; `catch` lets you look at the error.
     assert.throws "an empty title should be refused" {
       rules.cleanTitle("   ")
@@ -20,7 +22,7 @@ unit "titles" {
     }
   }
 
-  test "a long title is refused, naming the limit" {
+  test "a long title is refused, naming the limit" [assert-throws-python] {
     assert.throws "a 61-character title should be refused" {
       rules.cleanTitle("Write the longest to-do title anyone has ever written, ever!!")
     } catch (err) {
@@ -28,7 +30,7 @@ unit "titles" {
     }
   }
 
-  test "the summary counts done and open todos" {
+  test "the summary counts done and open todos" [assert-equal-deep, assert-shape, assert-shape-python] {
     todos = [{ title: "a", done: true }, { title: "b", done: false }, { title: "c", done: false }]
     assert.equal(rules.summary(todos), { total: 3, done: 1, open: 2 })
     assert.shape(rules.summary([]), { total: "number", done: "number", open: "number" })
@@ -40,7 +42,7 @@ unit "titles" {
 unit "due dates" {
   require rules from "../../rules/todo_rules"
 
-  test "a todo due today says so" {
+  test "a todo due today says so" [patch, patch-python] {
     patch(rules, "today", () => "2026-12-06")
     assert.equal(rules.dueLabel("2026-12-06"), "due today")
     assert.equal(rules.dueLabel("2026-12-07"), "due tomorrow")
@@ -52,7 +54,7 @@ unit "due dates" {
     assert.equal(rules.dueLabel("2026-12-01"), "overdue")
   }
 
-  test "the patch is gone in the next test" {
+  test "the patch is gone in the next test" [patch-undone] {
     # today() is the real clock again: it is a YYYY-MM-DD date, not the pinned one
     # (unless this runs on 6 December 2026).
     assert.equal(len(rules.today()), 10)
@@ -93,14 +95,14 @@ unit "a day of todos" {
     assert.equal(state.finished, 2)
   }
 
-  test "the hooks gave this test a list" {
+  test "the hooks gave this test a list" [hooks, hooks-before-all, hooks-state] {
     assert.equal(len(state.todos), 1)
     assert.equal(rules.dueLabel(state.todos[0]["due"]), "due today")
     state.todos = [state.todos[0], { title: "Tea", done: true, due: null }]
     assert.equal(len(state.todos), 2)
   }
 
-  test "the next test gets a fresh list" {
+  test "the next test gets a fresh list" [hooks-before-each, hooks-after-each, hooks-after-all, hooks-python] {
     assert.equal(len(state.todos), 1)
     assert.equal(state.made, 2)
     assert.equal(state.finished, 1)
@@ -111,7 +113,7 @@ unit "a day of todos" {
 unit "not yet" {
   require rules from "../../rules/todo_rules"
 
-  test "titles in right-to-left scripts" {
+  test "titles in right-to-left scripts" [skip, skip-python] {
     skip("right-to-left titles are not designed yet")
     assert.equal(rules.cleanTitle("שלום"), "שלום")
   }

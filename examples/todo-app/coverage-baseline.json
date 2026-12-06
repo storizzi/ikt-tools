@@ -1,0 +1,8 @@
+{
+  "_comment": "Ratchet for `ikt coverage --baseline`: each list may only shrink. An entry that newly falls short fails; one that is now fine fails until it is taken off with `ikt coverage --write-baseline`. Why each entry is here: the exemptions file.",
+  "uncovered": [],
+  "notStrong": [
+    "api-hooks-state",
+    "helper-skip"
+  ]
+}

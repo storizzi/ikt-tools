@@ -17,9 +17,14 @@
 // A kind whose tool is missing (python3, swift, curl, jq, Playwright) is SKIPPED and
 // says why (helpers/tools.js decides). The exit code is 1 when any test failed, otherwise 0.
 //
-// --json FILE writes { results: [{ kind, suite, name, test, status, reason }] }, status
-// pass | fail | skip | compiled. A whole kind skipped for a missing tool is one row with
-// suite "*" and name "(all)".
+// --json FILE writes { results: [{ section, kind, suite, name, test, status, reason, ids? }] },
+// status pass | fail | skip | compiled — the results `ikt coverage --results` reads.
+// `section` is one of the kinds below; `kind` says which compiled form ran: unit-node,
+// unit-python, native-swift, native-kotlin, api-node, api-python, api-bash,
+// scenario-node, scenario-python, ui (features.json's `kind` names these). `suite` is
+// the suite, unit or scenario the test is in, as in its .ikt source; `ids` are the
+// test's [ids] when the runner reports them (IKT's Node and Python runners do). A
+// whole kind skipped for a missing tool is one row with suite "*" and name "(all)".
 //
 // Environment:
 //   IKT_WEB_DRIVER_FROM=<dir>   a folder whose node_modules has playwright (for `ui`)
@@ -48,9 +53,10 @@ const only = args.length ? args : KINDS;
 const unknown = only.filter((k) => !KINDS.includes(k));
 if (unknown.length) { console.error(`unknown kind(s): ${unknown.join(', ')}. Kinds: ${KINDS.join(', ')}`); process.exit(2); }
 
-const results = [];   // { kind, suite, name, test, status: pass|fail|skip|compiled, reason }
-function record(kind, suite, name, status, reason = '') {
-  results.push({ kind, suite, name, test: `${suite} › ${name}`, status, reason: reason ? String(reason).trim() : '' });
+const results = [];   // { section, kind, suite, name, test, status: pass|fail|skip|compiled, reason, ids? }
+let section = null;   // the kind (above) being run
+function record(kind, suite, name, status, reason = '', ids = null) {
+  results.push({ section, kind, suite, name, test: `${suite} › ${name}`, status, reason: reason ? String(reason).trim() : '', ...(ids && ids.length ? { ids } : {}) });
 }
 // Like spawnSync, but the event loop keeps running, so the server in this
 // process can answer the Python and Bash tests while they run.
@@ -76,7 +82,7 @@ async function runNodeSuites(kind, files, ctx) {
   fw.reset();
   for (const f of files) require(f);
   const res = await fw.runSuites(null, ctx);
-  for (const t of res.tests) record(kind, t.suite, t.name, t.status, t.error || t.reason);
+  for (const t of res.tests) record(kind, t.suite, t.name, t.status, t.error || t.reason, t.ids);
   // A failing before hook fails the suite's tests without listing them: count it.
   for (const e of res.errors) if (e.test.startsWith('(')) record(kind, e.suite, e.test, 'fail', e.error);
 }
@@ -94,7 +100,7 @@ async function runPython(kind, mode, dirs, baseUrl) {
   });
   if (r.status !== 0) { record(kind, 'python', '[runner]', 'fail', r.stderr || r.stdout); return; }
   for (const t of JSON.parse(r.stdout)) {
-    record(kind, t.suite, t.name, t.status, t.reason);
+    record(kind, t.suite, t.name, t.status, t.reason, t.ids);
     const mark = { pass: 'ok  ', fail: 'FAIL', skip: 'skip' }[t.status];
     console.log(`  ${mark} ${t.suite} › ${t.name}${t.status === 'skip' ? ' — ' + t.reason : ''}`);
     if (t.status === 'fail') console.log('       ' + t.reason.trim().split('\n').slice(-3).join('\n       '));
@@ -124,11 +130,11 @@ const SECTIONS = {
     const ktText = fs.existsSync(kt) ? fs.readFileSync(kt, 'utf8') : '';
     for (const n of names) {
       const ok = ktText.includes(`@Test fun ${ktMethod(n)}()`);
-      record('native', 'TodoRules (Kotlin)', n, ok ? 'compiled' : 'fail', ok ? 'generated/kotlin/TodoRulesGeneratedTest.kt' : `no @Test fun ${ktMethod(n)}() in ${kt}`);
+      record('native-kotlin', 'TodoRules', n, ok ? 'compiled' : 'fail', ok ? 'generated/kotlin/TodoRulesGeneratedTest.kt' : `no @Test fun ${ktMethod(n)}() in ${kt}`);
     }
     console.log('  Kotlin: generated/kotlin/TodoRulesGeneratedTest.kt compiled by IKT (run it in a Gradle project: see README)');
     const why = tools.missing('swift');
-    if (why) return skipKind('native', `Swift: ${why}`, 'TodoRules (Swift)', names);
+    if (why) return skipKind('native-swift', `Swift: ${why}`, 'TodoRules', names);
     console.log('  Swift: swift test in generated/swift/TodoKit (the first build takes a while)…');
     const r = await run('swift', ['test'], { cwd: path.join(GEN, 'swift', 'TodoKit') });
     const out = r.stdout + r.stderr;
@@ -138,7 +144,7 @@ const SECTIONS = {
     for (const m of out.matchAll(/Test Case '(?:-\[\S+ (test_\w+)\]|[\w.]+\.(test_\w+))' (passed|failed)/g)) seen[m[1] || m[2]] = m[3];
     for (const n of names) {
       const status = seen[method(n)] === 'passed' ? 'pass' : 'fail';
-      record('native', 'TodoRules (Swift)', n, status, status === 'fail' ? (seen[method(n)] ? 'XCTest failed' : out.slice(-1500)) : '');
+      record('native-swift', 'TodoRules', n, status, status === 'fail' ? (seen[method(n)] ? 'XCTest failed' : out.slice(-1500)) : '');
       console.log(`  ${status === 'pass' ? 'ok  ' : 'FAIL'} TodoRules (Swift) › ${n}`);
     }
   },
@@ -165,12 +171,9 @@ const SECTIONS = {
 
   scenario: async (baseUrl) => {
     console.log('  [Node]');
-    await runNodeSuites('scenario', listGen('node', 'scenarios'), { client: createClient(baseUrl, actions) });
+    await runNodeSuites('scenario-node', listGen('node', 'scenarios'), { client: createClient(baseUrl, actions) });
     console.log('\n  [Python]');
-    const before = results.length;
-    await runPython('scenario', 'api', [path.join(GEN, 'python', 'scenarios')], baseUrl);
-    // Same scenario names in both languages: tell them apart.
-    for (const r of results.slice(before)) { r.suite += ' (python)'; r.test = `${r.suite} › ${r.name}`; }
+    await runPython('scenario-python', 'api', [path.join(GEN, 'python', 'scenarios')], baseUrl);
   },
 
   ui: async (baseUrl) => {
@@ -193,10 +196,10 @@ const SECTIONS = {
       try {
         await driver.clearConsole();
         await s.run({ browser, output: { addLog: console.log }, config: { platform: 'web', param: (_k, d) => d } });
-        record('ui', 'browser', s.name, 'pass');
+        record('ui', s.name, s.name, 'pass');
         console.log(`  ok   browser › ${s.name}`);
       } catch (e) {
-        record('ui', 'browser', s.name, 'fail', e.message);
+        record('ui', s.name, s.name, 'fail', e.message);
         console.log(`  FAIL browser › ${s.name}\n       ${e.message.split('\n')[0]}`);
       }
     }
@@ -213,6 +216,7 @@ const SECTIONS = {
 
   for (const kind of KINDS.filter((k) => only.includes(k))) {
     console.log(`\n━━ ${kind} ${'━'.repeat(Math.max(0, 60 - kind.length))}`);
+    section = kind;
     try {
       await SECTIONS[kind](baseUrl);
     } catch (e) {
@@ -225,7 +229,7 @@ const SECTIONS = {
   const count = (s) => results.filter((r) => r.status === s).length;
   console.log(`\n${'━'.repeat(64)}`);
   for (const kind of KINDS.filter((k) => only.includes(k))) {
-    const mine = results.filter((r) => r.kind === kind);
+    const mine = results.filter((r) => r.section === kind);
     const c = (s) => mine.filter((r) => r.status === s).length;
     console.log(`  ${kind.padEnd(12)} ${c('pass')} passed, ${c('fail')} failed, ${c('skip')} skipped${c('compiled') ? `, ${c('compiled')} compile-only` : ''}`);
   }

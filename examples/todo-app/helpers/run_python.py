@@ -33,7 +33,10 @@ def main(kind, paths):
     for r in results:
         skipped = getattr(r, "skipped", False)
         status = "skip" if skipped else ("pass" if r.ok else "fail")
-        out.append({"suite": r.unit, "name": r.test, "status": status, "reason": r.detail if status != "pass" else ""})
+        row = {"suite": r.unit, "name": r.test, "status": status, "reason": r.detail if status != "pass" else ""}
+        if getattr(r, "ids", ()):
+            row["ids"] = list(r.ids)     # the test's [ids] (what ikt coverage matches on)
+        out.append(row)
     print(json.dumps(out))
 
 

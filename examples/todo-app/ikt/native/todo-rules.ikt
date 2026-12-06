@@ -11,20 +11,20 @@ unit "TodoRules" {
   swift "TodoRules"
   kotlin "com.example.todo.TodoRules"
 
-  test "days until due become words" {
+  test "days until due become words" [native-swift, native-kotlin] {
     expect String labelForDays(days: 0) == "due today"
     expect String labelForDays(days: 1) == "due tomorrow"
     expect String labelForDays(days: 4) == "due in 4 days"
     expect String labelForDays(days: -2) == "overdue"
   }
 
-  test "a title fits when it is 60 characters or fewer" {
+  test "a title fits when it is 60 characters or fewer" [native-labels] {
     expect Bool titleFits(length: 60)
     expect Bool titleFits(length: 61) == false
     expect Int maxTitle() == 60
   }
 
-  test "the share of todos done" {
+  test "the share of todos done" [native-epsilon] {
     expect Double doneShare(done: 1, total: 3) == 0.3333 eps 1e-4
     expect Double doneShare(done: 0, total: 0) == 0
   }

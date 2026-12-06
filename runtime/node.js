@@ -21,7 +21,8 @@
  *                            (alias) so external runners can execute themselves
  *   runSuites(names, ctx)    filtering runner with per-action tracking; returns
  *                            { passed, failed, skipped, errors, tests[] }
- *                            (tests[] carries durationMs — metrics recorders rely on it)
+ *                            (tests[] carries durationMs — metrics recorders rely on it —
+ *                            and `ids`, a test's [ids], when it has any)
  *   run(ctx)                 run-everything runner; before-hook failure skips that
  *                            suite's tests; returns { passed, failed, failures }
  *   getTestedActions/getSuiteNames/printResults/reset
@@ -410,6 +411,9 @@ async function register(s, ctx) {
   return reg;
 }
 
+// A test's [ids] on its result row (what `ikt coverage --results` reads), only when it has any.
+const idsOf = (t) => (t.actionIds && t.actionIds.length ? { ids: t.actionIds } : {});
+
 function trackActions(s, t, status) {
   for (const actionId of t.actionIds) {
     testedActions.set(actionId, {
@@ -455,7 +459,7 @@ async function runSuites(suiteNames, ctx) {
       for (const t of reg.tests) {
         console.log(colors.yellow(`  SKIP  ${t.name} — ${beforeErr.reason}`));
         results.skipped++;
-        results.tests.push({ suite: s.name, name: t.name, status: 'skip', durationMs: 0, reason: beforeErr.reason });
+        results.tests.push({ suite: s.name, name: t.name, ...idsOf(t), status: 'skip', durationMs: 0, reason: beforeErr.reason });
       }
       await runAfters(reg, ctx, s.name);
       continue;
@@ -482,19 +486,19 @@ async function runSuites(suiteNames, ctx) {
         await t.fn(ctx, assert);
         console.log(colors.green(`  PASS  ${t.name}`));
         results.passed++;
-        results.tests.push({ suite: s.name, name: t.name, status: 'pass', durationMs: Date.now() - started });
+        results.tests.push({ suite: s.name, name: t.name, ...idsOf(t), status: 'pass', durationMs: Date.now() - started });
         trackActions(s, t, 'passed');
       } catch (err) {
         if (isSkip(err)) {
           console.log(colors.yellow(`  SKIP  ${t.name} — ${err.reason}`));
           results.skipped++;
-          results.tests.push({ suite: s.name, name: t.name, status: 'skip', durationMs: Date.now() - started, reason: err.reason });
+          results.tests.push({ suite: s.name, name: t.name, ...idsOf(t), status: 'skip', durationMs: Date.now() - started, reason: err.reason });
           continue;
         }
         console.log(colors.red(`  FAIL  ${t.name}: ${err.message}`));
         results.failed++;
         results.errors.push({ suite: s.name, test: t.name, error: err.message });
-        results.tests.push({ suite: s.name, name: t.name, status: 'fail', durationMs: Date.now() - started, error: err.message });
+        results.tests.push({ suite: s.name, name: t.name, ...idsOf(t), status: 'fail', durationMs: Date.now() - started, error: err.message });
         trackActions(s, t, 'failed');
       }
     }

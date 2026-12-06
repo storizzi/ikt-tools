@@ -1,0 +1,28 @@
+{
+  "_comment": "Why each baseline entry is exempt: reason (from `reasons` when that is given), notes, reviewBy (YYYY-MM-DD; a passed date fails). `ikt coverage --write-baseline` adds an empty record for a new entry and removes those no longer listed; `ikt coverage --exemptions-list [--due]` lists them.",
+  "reasons": {
+    "target-limits": {
+      "description": "A stronger check needs something one of the test's compile targets cannot do.",
+      "reviewDays": 365
+    },
+    "nothing-to-check": {
+      "description": "The test is about being skipped or set up; there is no outcome to assert.",
+      "reviewDays": 365
+    }
+  },
+  "uncovered": {},
+  "notStrong": {
+    "api-hooks-state": {
+      "reason": "target-limits",
+      "notes": "todos.ikt also compiles to Bash, which has no arrow functions to look for state.id in the list; tidying.ikt checks the list strongly. Kept as the guide's example of a weak test.",
+      "listedAt": "2026-12-06",
+      "reviewBy": "2028-06-01"
+    },
+    "helper-skip": {
+      "reason": "nothing-to-check",
+      "notes": "The test proves skip() from a helper module: it is skipped before its assert.ok(true) runs.",
+      "listedAt": "2026-12-06",
+      "reviewBy": "2028-06-01"
+    }
+  }
+}

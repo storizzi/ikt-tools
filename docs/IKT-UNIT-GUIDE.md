@@ -45,6 +45,20 @@ unit "cart" {
 
 The sections below add setup and teardown, fakes, mocks and skipping, then cover each target.
 
+### Saying what a test covers
+
+A unit test may name what it proves in brackets after its name, as an API test names its
+actions. The ids are optional and come from a catalog you keep (usually a feature registry):
+
+```
+test "a todo due today says so" [due-labels, patch] {
+  …
+}
+```
+
+They change nothing about how the test runs; they let [`ikt coverage`](IKT-COVERAGE-GUIDE.md)
+report which features have tests, and how strongly those tests check them.
+
 ## Node: jest or IKT's own runner
 
 A unit compiles to one of two node targets:

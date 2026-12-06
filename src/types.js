@@ -395,8 +395,8 @@ function UnitMock(binding, path, members) {
 
 // A single unit test. jest kind → `body` (statement block, compiled to an async jest test);
 // native kind → `expectations` (UnitExpect list, compiled to XCTest/JUnit asserts).
-function UnitTest(name, { body = null, expectations = null } = {}) {
-  return { type: NODE.UnitTest, name, body, expectations };
+function UnitTest(name, { body = null, expectations = null, actionIds = [] } = {}) {
+  return { type: NODE.UnitTest, name, body, expectations, actionIds };
 }
 
 // One native assertion: call `method(args)` (args = [{ label, lit }]) and compare its result of `valueType`

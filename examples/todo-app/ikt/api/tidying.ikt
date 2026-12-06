@@ -8,7 +8,7 @@ suite tidying {
     state.tea = client.todos.todosCreate({ title: "Tea" }).id
   }
 
-  test "a date in the past is overdue, no date is no date" [todos-list] {
+  test "a date in the past is overdue, no date is no date" [todos-list, arrow-functions, builtin-iso-date, builtin-iso-date-python] {
     todos = client.todos.todosList()
     milk = todos.find(t => t.id == state.milk)
     tea = todos.find(t => t.id == state.tea)
@@ -17,21 +17,21 @@ suite tidying {
     assert.equal(tea.due, null)
   }
 
-  test "every todo has exactly the fields the page uses" [todos-get] {
+  test "every todo has exactly the fields the page uses" [todos-get, assert-shape-exact] {
     # shapeExact also fails on a field nobody expected (a leak, a rename)
     assert.shapeExact(client.todos.todosGet(state.tea), {
       id: "string", title: "string", done: "boolean", due: "string?", label: "string"
     })
   }
 
-  test "the summary adds up" [todos-summary, todos-list] {
+  test "the summary adds up" [todos-summary, todos-list, assert-vocabulary] {
     s = client.todos.todosSummary()
     assert.hasProperty(s, "open")
     assert.equal(s.done + s.open, s.total)
     assert.greaterThan(s.total, 1)
   }
 
-  test "tidying removes done todos, a moment later" [todos-complete, todos-tidy, todos-list] {
+  test "tidying removes done todos, a moment later" [todos-complete, todos-tidy, todos-list, wait-until, wait-until-python] {
     client.todos.todosComplete(state.tea)
     client.todos.todosTidy()
     # The server answers at once and tidies 300ms later, so the test waits for it.
@@ -41,7 +41,7 @@ suite tidying {
     assert.includes(ids, state.milk)
   }
 
-  test "each open todo still has a label" [todos-list] {
+  test "each open todo still has a label" [todos-list, for-if] {
     for todo in client.todos.todosList() {
       if !todo.done {
         assert.ok(len(todo.label) > 0, "todo " + todo.id + " has a label")

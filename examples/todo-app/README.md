@@ -40,7 +40,9 @@ todo-app/
   helpers/             what the generated tests are given (clients, bash runtime, tool checks)
   generate.js          ikt/ → generated/<language>/<kind>/
   run.js               runs each kind, prints a section per kind, --json for results
-  features.json        every IKT feature this example checks (see the last section)
+  features.json        every IKT feature this example checks: a registry for `ikt coverage`
+  ikt.project.js       where `ikt coverage` finds the catalogs and tests (see the last section)
+  coverage-*.json      the coverage baseline and why each entry on it is there
   generated/           compiler output (not committed; `node generate.js` rebuilds it)
 ```
 
@@ -336,7 +338,14 @@ every test as `{kind, suite, name, test, status, reason}`, status `pass`, `fail`
 ## Every feature, checked
 
 This example is also how IKT checks that its features work. [`features.json`](features.json)
-lists each feature it exercises, and the one test that proves it:
+is a **feature registry**: it lists each feature the example exercises. The test that proves a
+feature carries the feature's id in the `[ids]` after its name, as an API test carries the
+actions it calls:
+
+```
+test "the patch is gone in the next test" [patch-undone] { … }
+test "a new todo is stored with a clean title" [todos-get, api-suite-node] { … }
+```
 
 ```json
 {
@@ -346,24 +355,41 @@ lists each feature it exercises, and the one test that proves it:
   "categories": ["unit"],
   "parentIds": ["patch"],
   "kind": "unit-node",
-  "source": "ikt/units/rules.ikt",
-  "test": "due dates › the patch is gone in the next test",
   "runs": "always"
 }
 ```
 
-`runs` is `always` (must pass), `if-tool:<tool>` (must pass when the tool is there, must be
-reported skipped when it isn't; the tools are probed by [`helpers/tools.js`](helpers/tools.js),
-which `run.js` uses too) or `compile-only`. A feature whose test is meant to be skipped (`skip()`
-itself) says `"expect": "skip"`. `notCovered` lists what the example leaves out and why
-(personas, WebSockets, mobile devices…).
+`ikt coverage` reads the registry, [`actions.json`](actions.json) and the tags; this folder's
+[`ikt.project.js`](ikt.project.js) tells it where they are, so from here:
 
-`npm test` runs [`test/todo-app-features.test.js`](../../test/todo-app-features.test.js), which
-generates, runs `run.js --json`, and fails when a feature's test is missing, didn't pass, wasn't
-skipped for a missing tool, or when any test failed. It ends with a line such as:
+```bash
+ikt coverage                                    # covered / strong, per category
+ikt coverage --strength                         # …and which entries are only weakly checked
+node run.js --json /tmp/r.json && ikt coverage --results /tmp/r.json   # …and how each one ran
+```
+
+`kind` is the compiled form whose result counts for the feature (one of `run.js`'s kinds:
+`unit-node`, `unit-python`, `native-swift`, `native-kotlin`, `api-node`, `api-python`,
+`api-bash`, `scenario-node`, `scenario-python`, `ui`). `runs` is `always` (must pass),
+`if-tool:<tool>` (must pass when the tool is there, must be reported skipped when it isn't; the
+tools are probed by [`helpers/tools.js`](helpers/tools.js), which `run.js` uses too) or
+`compile-only`. A feature whose test is meant to be skipped (`skip()` itself) says
+`"expect": "skip"`. `notCovered` lists what the example leaves out and why (personas,
+WebSockets, mobile devices…).
+
+`npm test` runs [`test/todo-app-features.test.js`](../../test/todo-app-features.test.js): it
+generates, runs `run.js --json`, then `ikt coverage --results`, and fails when a feature has no
+tagged test (a test removed, renamed away from its tag or untagged), when its test didn't pass in
+its `kind`, wasn't skipped for a missing tool, or when any test failed. The project's coverage
+settings gate too: no orphan tag, every entry covered, and the weak-check baseline
+([`coverage-baseline.json`](coverage-baseline.json), with the reasons in
+[`coverage-exemptions.json`](coverage-exemptions.json)) may only shrink. It ends with:
 
 ```
   features: 55 checked, 5 skipped because a tool is missing, 15 not covered (see features.json)
+  ikt coverage: 67/67 covered (100%), 62 strong (92.5%), 0 orphan tags
 ```
 
-When you add a feature to IKT, add a test for it here and an entry to `features.json`.
+When you add a feature to IKT, add a test for it here, tag it, and add an entry to
+`features.json`. The [coverage guide](../../docs/IKT-COVERAGE-GUIDE.md) walks through this
+example.

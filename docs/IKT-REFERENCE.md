@@ -108,7 +108,12 @@ test "GET /api/health returns status" [api-health] {
   cross-cutting flow gets credited with the endpoints it drives; without it every
   coverage tool scores a scenario as testing nothing.
   Segments may start with digits when letters follow (`auth-login-2fa`); a bare
-  trailing number (`count-2`) still lexes as subtraction.
+  trailing number (`count-2`) still lexes as subtraction. The list may wrap over lines
+  and end with a comma; an id may be quoted, and a reserved word (`scenario`, `test`)
+  is read as an id there.
+- The ids are what `ikt coverage` measures: a test covers each catalog entry (action
+  or feature) it names. Action and feature ids may share one bracket. See the
+  [coverage guide](IKT-COVERAGE-GUIDE.md).
 
 ### State
 ```ikt
@@ -1401,7 +1406,13 @@ unit "deviceHelpers.createDeviceInfo — fingerprint stability" {
   `require m from "path"` → `const m = require('path')` (whole module). Requires are
   collected and de-duplicated across every `unit` in the file.
 - `test "name" { ... }` → `test("name", async () => { ... })`. Unlike a suite
-  `test`, there is **no** `[action-id]` bracket — unit tests hit no API.
+  `test`, the `[ids]` bracket is **optional**: `test "name" [feature-a, feature-b] { ... }`
+  says which catalog entries (usually features) the test covers, for
+  [`ikt coverage`](IKT-COVERAGE-GUIDE.md). Native units (`swift` / `kotlin`) take it too.
+  In generated code: the shared Node runtime gets `test("name", ['feature-a', …], …)`
+  and an `ids` field on its result row; Python gets `test(…, ids=[…])`, `Result.ids`
+  and `<property name="ikt.ids">` in JUnit; jest, XCTest and JUnit (Kotlin) get a
+  `// covers: …` comment. A unit test without ids compiles as before.
 - `assert.*` maps to Node's built-in `assert` (`strictEqual`, `notStrictEqual`,
   `ok`, `deepStrictEqual`, …) — not the API-suite assertion helper.
   The API-suite helper (`ikt-tools/runtime/node`) has `deepStrictEqual` and
