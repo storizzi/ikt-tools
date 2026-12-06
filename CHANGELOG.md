@@ -9,6 +9,13 @@ Because IKT is a compiler, a change to **generated output** is called out even w
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-06
+
+### Fixed
+- `examples/todo-app`: the Swift tests' results are read from Linux's `swift test` output too
+  (`Test Case 'Class.test_x' passed`), not only macOS's; on a Linux CI machine they passed but
+  were counted as failed, which failed the v0.5.0 publish.
+
 ## [0.5.0] — 2026-12-06
 
 ### Added
@@ -197,7 +204,8 @@ First version published as a package (to GitHub Packages).
   runtime dependencies.
 - `unit` suites compiled to Swift (XCTest) and Kotlin (JUnit).
 
-[Unreleased]: https://github.com/storizzi/ikt-tools/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/storizzi/ikt-tools/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/storizzi/ikt-tools/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/storizzi/ikt-tools/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/storizzi/ikt-tools/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/storizzi/ikt-tools/compare/v0.2.0...v0.3.0

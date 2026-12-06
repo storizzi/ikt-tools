@@ -1,6 +1,6 @@
 {
   "name": "ikt-tools",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "IKT — a DSL that compiles test suites and Given/When/Then scenarios to Node, Python, Bash, and native unit tests (Swift/XCTest, Kotlin/JUnit). App-agnostic core, shared across applications.",
   "repository": {
     "type": "git",

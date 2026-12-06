@@ -133,7 +133,9 @@ const SECTIONS = {
     const r = await run('swift', ['test'], { cwd: path.join(GEN, 'swift', 'TodoKit') });
     const out = r.stdout + r.stderr;
     const seen = {};
-    for (const m of out.matchAll(/Test Case '-\[\S+ (test_\w+)\]' (passed|failed)/g)) seen[m[1]] = m[2];
+    // macOS: Test Case '-[TodoKitTests.TodoRulesGeneratedTests test_x]' passed
+    // Linux: Test Case 'TodoRulesGeneratedTests.test_x' passed
+    for (const m of out.matchAll(/Test Case '(?:-\[\S+ (test_\w+)\]|[\w.]+\.(test_\w+))' (passed|failed)/g)) seen[m[1] || m[2]] = m[3];
     for (const n of names) {
       const status = seen[method(n)] === 'passed' ? 'pass' : 'fail';
       record('native', 'TodoRules (Swift)', n, status, status === 'fail' ? (seen[method(n)] ? 'XCTest failed' : out.slice(-1500)) : '');
