@@ -1,6 +1,17 @@
 # IKT Language Reference
 
-IKT is a DSL for writing API test suites that compile to Node.js, Python, and Bash.
+Every construct, builtin and assert in the `.ikt` language. IKT sources come in three shapes,
+each with a guide that introduces it before this page lists the details:
+
+| Shape | Tests | Compiles to | Guide |
+|---|---|---|---|
+| `suite` | a running service, through its API | Node, Python, Bash | this page, and [`examples/api-suite`](../examples/api-suite) |
+| `unit` | your own functions, in process | Node, Python, Swift, Kotlin | [unit guide](IKT-UNIT-GUIDE.md) |
+| `scenario` / `step` | user stories (Given/When/Then), against an API, a browser or a device | Node, Python | [scenarios guide](IKT-SCENARIOS-GUIDE.md) |
+
+New to IKT? Read the README's [ideas in two minutes](../README.md#the-ideas-in-two-minutes) and
+run one of the [examples](../examples) first; [`examples/todo-app`](../examples/todo-app) shows
+every shape on one app.
 
 ## File Structure
 
@@ -22,7 +33,8 @@ suite <name> {
 ```ikt
 suite items { ... }
 ```
-One suite per file. Name must match the category ID (e.g., `system`, `items`, `user-features`).
+One suite per file. The name labels the suite in the generated header and the runner's output;
+by convention it names the API area it covers (`todos`, `users`).
 
 ### Suite-level environment variation — `with config` / `with flags`
 
@@ -729,6 +741,7 @@ response's shape, `assert.shape` says more when it fails.
 | `log(args)` | Console/print output | `console.log()` | `print()` | `echo` |
 | `sleep(ms)` | Delay execution by ms | `await new Promise(r => setTimeout(r, ms))` | `time.sleep(ms/1000)` | `sleep $((ms/1000))` |
 | `randomString(len)` | Random alphanumeric string | `crypto.randomBytes().toString('hex')` | `random.choices()` | `/dev/urandom \| base64` |
+| `waitUntil(read, cond?, opts?)` | Call `read()` until `cond(value)` holds (default: the value is truthy) and return the value. A throw in `read`/`cond` counts as "not yet". `opts`: `tries` (10), `intervalMs` (500), `timeoutMs` (instead of tries), `message`, `soft` (return the last value instead of failing). The failure names the wait and the last value — e.g. `saved = waitUntil(() => remote.execute(s, "item.read", {id: id}, 15000), (r) => r.result.data.title == "New", { tries: 10, intervalMs: 1000, message: "the title was saved" })` | inline `runtime/wait.js` source, awaited | `_ikt_wait_until()` helper | refused at compile time |
 | `totp(secretOrUri, atMs?)` | Current RFC 6238 one-time code for a base32 secret or an `otpauth://` URI (its digits/period/algorithm win) — the authenticator app's half of a 2FA test | inline `runtime/totp.js` source (no package dependency) | `_ikt_totp()` helper (hmac) | `oathtool --totp -b` (bare secret only) |
 | `jsonStringify(obj)` | Serialize to JSON string | `JSON.stringify()` | `json.dumps()` | `jq -c .` |
 | `len(arr)` | Array, string or object size (object = number of keys). **null/undefined throw** — a missing field is not an empty one; write `len(x ?? [])` when absence is allowed | size helper (`.length` / `Object.keys().length`) | `len()` | `jq 'length'` |
@@ -1083,6 +1096,29 @@ All are async and the IKT compiler emits `await` automatically.
 | `browser.getUrl()` | Current page URL. |
 | `browser.tapAt(x, y)` | (ios driver) HID tap at raw screen points via idb — the RN accessibility tree is empty, so coordinates are read off a screenshot (points = screenshot px / device scale). |
 | `browser.swipeAt(x1, y1, x2, y2, opts?)` | (ios driver) HID swipe between two screen points via idb — scroll RN views, e.g. `browser.swipeAt(200, 700, 200, 250)` scrolls up one screenful. `opts.duration` seconds (default 0.3). |
+
+#### On-screen elements, scrolling and the keyboard (`runtime/ui-helpers`)
+
+A harness gives its phone / desktop drivers these verbs with
+`require('ikt-tools/runtime/ui-helpers').attachUiHelpers(driver, app)`, where `app` reads the
+app's own remote control: `rect(key)`, `window()`, and optionally `keyboard()` and `hideKeyboard()`.
+The driver supplies `tapPoint(x, y)` and `swipePoint(x1, y1, x2, y2)` in app points
+(`TouchDrag.tap` / `TouchDrag.swipe`). Everything is in **app points**, on every platform.
+
+| Method | Purpose |
+|---|---|
+| `browser.tapRect(rect, {dx, dy}?)` | Tap the middle of a rect (`{x, y, width, height}`, or a remote reply whose `result.data` is one). |
+| `browser.tapKey(key, opts?)` | Read an element's rect by key and tap its middle; `{ scroll: true }` scrolls it into view first. Fails naming the key when it is not on screen. |
+| `browser.windowSize()` | `{width, height}` of the app window. |
+| `browser.scrollIntoView(key, opts?)` | Swipe until the element is inside the visible area — above the keyboard when it is up — then wait for the fling to stop and return the element's current rect. Swipes are sized to the window (no coordinates tuned for one phone). `opts`: `margin` (40), `top` (a bar's height to keep clear), `visibleHeight` (how much of a tall element must show, 60), `maxSwipes` (8), `keyboard: false`, `x`, `soft`. |
+| `browser.waitForKeyboard(opts?)` | Wait until the keyboard is up (`{ visible: false }`: down); returns its state. `timeoutMs` (5000), `settleMs` (300), `soft`. |
+| `browser.dismissKeyboard()` | Put the keyboard away **only when it is up** — Android's Back with no keyboard leaves the app. Returns whether it was up. |
+
+> **Android: typing leaves touch mode.** A harness types with `adb shell input text`, which sends
+> hardware key events, and the first key event takes the app out of touch mode. From then on a view
+> that loses focus hands it to the first focusable view on screen (not to nothing), and a typed space
+> can click that view. Focus bugs that only show in tests, or for people with a hardware keyboard,
+> come from here. A text box that keeps its focus is asserted with `waitForKeyboard` after typing.
 
 #### Network Mocking (offline-first tests)
 
@@ -1458,6 +1494,46 @@ unit "sync idempotency receipts" {
 Mocks are a last resort, not a default: prefer testing a pure function against
 real inputs. Reach for `mock` when the collaborator is I/O the unit tier can't
 have (a database, the network, the system clock).
+
+In a unit compiled for **python**, `mock` replaces the named members of the
+imported module with recording doubles for the unit's duration and puts them
+back afterwards (reset to the declaration before each test); a member-less mock
+and `resolves` are refused. See *Mocks in python* in IKT-UNIT-GUIDE.md.
+
+### Hooks, `patch` and `skip` in a unit
+
+```ikt
+unit "exports" {
+  require helpers from "export_helpers"
+
+  before all  { state.template = helpers.make_project() }   # once
+  before each { state.dir = helpers.copy(state.template) }  # every test
+  after each  { helpers.remove(state.dir) }                 # every test, pass or fail
+  after all   { helpers.remove(state.template) }            # once, whatever happened
+
+  test "a page exports" {
+    pdf = helpers.pdf_reader()                 # helper: require_module("pypdf") → skip if absent
+    patch(helpers.render, "draw", (x) => "<svg/>")   # undone when this test ends
+    assert.ok(helpers.export(state.dir))
+  }
+  test "not here" { skip("needs a printer") }  # reported SKIPPED, not passed
+}
+```
+
+| Construct | Meaning |
+|---|---|
+| `before each { … }` / `after each { … }` | around every test; `after each` runs however the test ended |
+| `before all { … }` / `after all { … }` | once for the unit; `after all` always runs |
+| `state.x` | the unit's shared object: how a hook hands a value to tests |
+| `patch(target, "name", value[, create])` | replace an attribute (python: or dict key) until the end of the test — or of the unit, from `before all`; returns the old value; a missing name is refused unless `create` |
+| `skip("reason")` | this test (from `before all`: every test of the unit) is skipped |
+
+A bare `before { … }` / `after { … }` is a compile error inside a unit (in a
+`suite` it means once-per-suite; a unit says `each` or `all`). Hooks compile for
+python, jest and the node shared runtime; `patch` and `skip` for python and the
+node shared runtime (under jest they are compile errors). Python helper modules
+get the same functions from `ikt_unit`: `patch`, `on_cleanup`, `skip`,
+`require_module`, `require_command`. Full rules: IKT-UNIT-GUIDE.md.
 
 ### Logging from a unit
 

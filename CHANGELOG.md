@@ -9,6 +9,92 @@ Because IKT is a compiler, a change to **generated output** is called out even w
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-06
+
+### Added
+- Examples: `examples/python-unit` (hooks, `patch`, mocks, `skip`, fixtures in plain Python),
+  `examples/unit-suite/ikt/basket.ikt` (hooks and `patch` on node), a README per example.
+- `examples/todo-app`: one small app (a JSON API and a page) tested every way IKT can: units on
+  node and python, a native unit (Swift run with `swift test`, Kotlin compiled), one API suite
+  compiled to node, python and bash, steps and Given/When/Then scenarios in node and python, and
+  browser scenarios through `runtime/web-driver`. Its `features.json` lists each feature and the
+  test that proves it; `test/todo-app-features.test.js` (run by `npm test` through
+  `test/examples.test.js`) fails when one stops working.
+- Docs for newcomers: the README says why and when to use IKT and explains its terms; the unit
+  guide starts from a first unit and its examples run against `examples/python-unit`.
+- `waitUntil(read, cond?, opts?)` builtin: poll until a condition holds and return the value; the
+  failure names the wait and the last value. Node (inline `runtime/wait.js`) and Python; the bash
+  backend refuses it at compile time.
+- `runtime/ui-helpers`: `attachUiHelpers(driver, app)` gives a driver `tapRect`, `tapKey`,
+  `windowSize`, `scrollIntoView` (keyboard-aware, waits for the fling to stop),
+  `waitForKeyboard` and `dismissKeyboard`, all in app points.
+- `TouchDrag.swipe(x1, y1, x2, y2)`: a calibrated scroll gesture in app points; `adbBackend` has a
+  native `swipe` (`input swipe`).
+- Unit setup/teardown hooks: `before each`, `after each`, `before all`, `after all` in a statement-block
+  `unit`, with `state.x` to hand values to the tests. After hooks run however the test (or the unit's
+  `before all`) ended. Python, jest (`beforeEach` …) and the node shared runtime.
+- `patch(target, "name", value[, create])` in a unit: replaces an attribute (python: or a dict key such
+  as `os.environ`) until the end of the current test — or of the unit, from `before all` — and is
+  undone even when the test fails. A name the target lacks is refused. Python and node shared runtime.
+- `skip("reason")` in a unit: the test (from `before all`, every test of the unit) is reported
+  **skipped** — counted apart from passes and failures, never changing the exit code. Python and node
+  shared runtime (`runSuites`/`run()` count `skipped`).
+- `mock` in python units: the named members become recording doubles (`ikt_unit.MockFn`:
+  `.mock.calls`, `mockReturnValue`, `mockImplementation`) for the unit, reset before each test and put
+  back after it; `mockFn()` / `mockReturns(v)` builders.
+- `runtime/python/ikt_unit.py`: `patch`, `on_cleanup`, `skip`, `require_module`, `require_command`
+  for helper modules; `Result.skipped` (last field, default `False`; a skip has `ok=True`);
+  `counts(results)`; `write_junit(results, path)`; CLI `--junit FILE` and `-k TEXT`; a helper module
+  that skips while it is imported reports the file as one skipped `[import]` result.
+- `runtime/node.js`: `skip`, `SkipError`, `patch`, `onCleanup`, `unitScope`, `runEach`; `run()`
+  returns `skipped`.
+- Python API suites: JSON arrays are `ikt_api.Arr` (a list with `map`, `filter`, `find`, `some`,
+  `every`, `includes`, `indexOf`, `join`), so `rows.map(r => r.id)` works as under node; and a
+  plain read of a member named like a dict method (`v.items`, `g.values`, `keys`, `get`, …) is
+  written `v["items"]`, which read the dict method before.
+- `ikt_unit.scope()` (python): a context manager giving a host's own, non-IKT tests a scope for
+  `patch`/`on_cleanup`, undone on leaving it; such a host can treat `ikt_unit.IktSkip` as a skip.
+
+### Compile errors (new)
+- A python unit's `mock "m" {}` (jest automock) and `resolves` / `mockResolves` are refused (all of
+  `mock` was refused before).
+- `patch()` / `skip()` in a unit compiled for jest are refused, naming `runtime: 'shared'` (they
+  compiled to calls to an undefined function before).
+- Hooks or `state` in a swift/kotlin unit are refused; a bare `before { … }` / `after { … }` in a unit
+  names the `each` / `all` forms.
+
+### Fixed
+- Python: an apostrophe in an `assert.throws` message (or a scenario, persona or step name in a
+  trace line) ended the generated string early, so the file didn't parse. Python strings now
+  escape both quotes. **Generated output** (`raise AssertionError("…")`).
+- Python: `assert.shape` / `assert.shapeExact` compiled to `assert_.shape` / `shape_exact`, which
+  neither python runtime had (AttributeError). `ikt_unit` (and so `ikt_api`) now has both, with the
+  node runtime's rules and the same diagnostics.
+- Python: a generated file using `isoDate()`, `epochZero()`, `date()`, `base64()` or `timestamp()`
+  didn't import `datetime` / `base64` / `time` (NameError). **Generated output**: the import is
+  added after the docstring.
+- Python: with the dict-method subscript above, `client.items.itemsCreate(…)` (a category named
+  `items`, `keys`, `values`, `get`, …) was written `client["items"]…`, a bare undefined `client`.
+  A member of `client` is always a category now. **Generated output**.
+- Python steps: a step whose `try` caught an error raised NameError on `_ikt_trace_enabled`, which
+  only the scenario module defined. **Generated output**: the steps module defines its trace helper.
+- Python: `compileScenario` with a `stepModules` entry lacking `module` wrote
+  `from undefined import steps`; it is now a compile error naming the field.
+- Scenarios (node, python): a scenario with no `state` line that calls a step, or sits in a file
+  with a `background`, used an undeclared `state` (ReferenceError / NameError); python's
+  data-driven rows also left out the file's `background`. **Generated output**.
+- Node steps: every steps module required `../helpers/mongo-validator`, so it failed to load in a
+  project without one; it is required only when a step uses it. **Generated output**.
+- Bash: a path parameter named as a string (`pathParams: ['id']`, the documented form) or written
+  `{id}` in the path was never filled in (`/todos/{id}` went out as is). Both forms, and
+  `{ name }` / `:id`, work. A `$(…)` argument to an assert is quoted, so a value with a space
+  isn't split into two words. **Generated output**.
+- `bin/check-consumers.js` crashed on a consumer step that could not start (a broken venv link)
+  instead of reporting it.
+
+Generated output for sources that use none of the above is byte-identical (checked against every
+consumer by `npm run test:consumers`).
+
 ## [0.4.0] — 2026-12-01
 
 ### Added
@@ -111,7 +197,8 @@ First version published as a package (to GitHub Packages).
   runtime dependencies.
 - `unit` suites compiled to Swift (XCTest) and Kotlin (JUnit).
 
-[Unreleased]: https://github.com/storizzi/ikt-tools/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/storizzi/ikt-tools/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/storizzi/ikt-tools/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/storizzi/ikt-tools/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/storizzi/ikt-tools/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/storizzi/ikt-tools/compare/114b568...v0.2.0

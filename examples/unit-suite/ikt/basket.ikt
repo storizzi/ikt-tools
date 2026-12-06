@@ -1,0 +1,27 @@
+# Hooks and patch() on IKT's own runner (runtime: 'shared').
+
+unit "basket" {
+  require { Basket } from "../src/basket.js"
+  require catalog from "../src/catalog.js"
+
+  # Runs before every test: each test gets a new, empty basket.
+  before each {
+    state.basket = new Basket()
+  }
+
+  test "a basket adds up its prices" {
+    # Only for this test: the catalogue answers from a fixed price list.
+    patch(catalog, "priceOf", (sku) => ({ "tea": 3, "milk": 1 })[sku])
+    state.basket.add("tea").add("milk")
+    assert.equal(state.basket.total(), 4)
+  }
+
+  test "the next test has a new basket and the real catalogue" {
+    assert.equal(state.basket.skus.length, 0)
+    assert.throws "the real catalogue isn't reachable from a test" {
+      state.basket.add("tea").total()
+    } catch (err) {
+      assert.includes(err.message, "no catalogue")
+    }
+  }
+}

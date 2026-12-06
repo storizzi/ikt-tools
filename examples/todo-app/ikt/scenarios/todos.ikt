@@ -1,0 +1,50 @@
+# Given/When/Then scenarios about the same app, at the API level. Each one is a
+# single test that runs top to bottom. Steps come from ikt/steps/todo-steps.ikt.
+
+# Runs before every scenario in this file.
+background {
+  state.startedWith = len(client.todos.todosList())
+}
+
+@smoke
+scenario "Completing a todo" [todos-create, todos-complete, todos-get] {
+  state id
+  given "a todo exists" ("Buy milk")
+  when "it is completed" ()
+  then "its label is" ("done")
+  and {
+    # `and` continues the clause before it (here: then)
+    assert.equal(client.todos.todosGet(state.id).done, true)
+  }
+  after {
+    # cleanup belongs to the scenario, and runs even if a clause failed
+    try { client.todos.todosDelete(state.id) }
+  }
+}
+
+scenario "Removing a todo" [todos-create, todos-delete, todos-list] {
+  state id
+  given "a todo exists" ("Water plants")
+  when "it is removed" ()
+  expect {
+    # `expect` and `should` are other names for `then`
+    assert.equal(len(client.todos.todosList()), state.startedWith)
+  }
+}
+
+# Data-driven: one scenario, run once per row (each row is its own test).
+scenario "Titles are cleaned" with (typed, stored) [
+  ("  Buy   milk ", "Buy milk"),
+  ("Tea", "Tea"),
+  ("\tCall   Mum\n", "Call Mum"),
+] {
+  state id
+  when {
+    res = client.todos.todosCreate({ title: typed })
+    state.id = res.id
+  }
+  then {
+    assert.equal(res.title, stored)
+  }
+  and "it is removed" ()
+}

@@ -1,0 +1,20 @@
+# Reusable steps: named pieces of a scenario, with parameters. Any scenario can
+# say `given "a todo exists" ("Buy milk")`. A step shares `state` with the
+# scenario that calls it.
+
+step "a todo exists" (title) {
+  res = client.todos.todosCreate({ title: title })
+  state.id = res.id
+}
+
+step "it is completed" () {
+  client.todos.todosComplete(state.id)
+}
+
+step "its label is" (label) {
+  assert.equal(client.todos.todosGet(state.id).label, label)
+}
+
+step "it is removed" () {
+  try { client.todos.todosDelete(state.id) }
+}

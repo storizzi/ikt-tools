@@ -1,0 +1,55 @@
+# More API tests, using things Bash can't do (arrow functions, waitUntil,
+# date builtins), so this file is compiled to Node and Python only.
+suite tidying {
+  state milk, tea
+
+  before {
+    state.milk = client.todos.todosCreate({ title: "Milk", due: isoDate(-2 * 86400000) }).id
+    state.tea = client.todos.todosCreate({ title: "Tea" }).id
+  }
+
+  test "a date in the past is overdue, no date is no date" [todos-list] {
+    todos = client.todos.todosList()
+    milk = todos.find(t => t.id == state.milk)
+    tea = todos.find(t => t.id == state.tea)
+    assert.equal(milk.label, "overdue")
+    assert.equal(tea.label, "no due date")
+    assert.equal(tea.due, null)
+  }
+
+  test "every todo has exactly the fields the page uses" [todos-get] {
+    # shapeExact also fails on a field nobody expected (a leak, a rename)
+    assert.shapeExact(client.todos.todosGet(state.tea), {
+      id: "string", title: "string", done: "boolean", due: "string?", label: "string"
+    })
+  }
+
+  test "the summary adds up" [todos-summary, todos-list] {
+    s = client.todos.todosSummary()
+    assert.hasProperty(s, "open")
+    assert.equal(s.done + s.open, s.total)
+    assert.greaterThan(s.total, 1)
+  }
+
+  test "tidying removes done todos, a moment later" [todos-complete, todos-tidy, todos-list] {
+    client.todos.todosComplete(state.tea)
+    client.todos.todosTidy()
+    # The server answers at once and tidies 300ms later, so the test waits for it.
+    # waitUntil calls the first function until the second says yes (or gives up).
+    ids = waitUntil(() => client.todos.todosList().map(t => t.id), (ids) => !ids.includes(state.tea), { tries: 20, intervalMs: 100, message: "the done todo was tidied away" })
+    assert.notIncludes(ids, state.tea)
+    assert.includes(ids, state.milk)
+  }
+
+  test "each open todo still has a label" [todos-list] {
+    for todo in client.todos.todosList() {
+      if !todo.done {
+        assert.ok(len(todo.label) > 0, "todo " + todo.id + " has a label")
+      }
+    }
+  }
+
+  after {
+    try { client.todos.todosDelete(state.milk) }
+  }
+}

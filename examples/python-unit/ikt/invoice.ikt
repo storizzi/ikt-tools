@@ -1,0 +1,97 @@
+# Units for src/invoice.py, compiled to Python and run on IKT's own runner
+# (runtime/python/ikt_unit.py: standard library only, no pytest).
+#
+# `require x from "name"` is an ordinary Python import, so src/ and helpers/
+# must be on the path: run.js sets PYTHONPATH for that.
+
+# 1. A plain unit: call the code, assert on the answer.
+unit "invoice totals" {
+  require invoice from "invoice"
+
+  test "adds up price times quantity" {
+    lines = [{ "price": 2.5, "qty": 2 }, { "price": 0.99, "qty": 3 }]
+    assert.equal(invoice.total(lines), 7.97)
+  }
+
+  test "an empty invoice totals nothing" {
+    assert.equal(invoice.total([]), 0)
+  }
+}
+
+# 2. patch(): replace something for one test only. It is put back when the
+#    test ends, even if the test fails, so the next test sees the real thing.
+unit "currency conversion" {
+  require invoice from "invoice"
+  require rates from "rates"
+  require os from "os"
+
+  test "converts at the rate the service gives" {
+    patch(rates, "fetch_rate", (currency) => 1.25)
+    assert.equal(invoice.convert(10, "EUR"), 12.5)
+  }
+
+  test "the patch is gone in the next test" {
+    assert.throws "the real service can't be reached from a test" {
+      invoice.convert(10, "EUR")
+    } catch (err) {
+      assert.includes(err.args[0], "no network")
+    }
+  }
+
+  test "an environment variable is patched the same way" {
+    patch(os.environ, "INVOICE_PREFIX", "TEST", true)   # true: add it if it isn't set
+    assert.equal(invoice.number(7), "TEST-0007")
+  }
+}
+
+# 3. Hooks: before each / after each run around every test, before all /
+#    after all once for the unit. `state` hands values from hooks to tests.
+unit "writing invoices" {
+  require invoice from "invoice"
+  require helpers from "invoice_helpers"
+  require os from "os"
+
+  before each {
+    state.folder = helpers.temp_folder()    # removed after each test (on_cleanup)
+    state.lines = [{ "price": 10, "qty": 1 }]
+  }
+
+  test "an invoice is written into the folder" {
+    path = invoice.write(state.lines, state.folder)
+    assert.ok(os.path.exists(path))
+  }
+
+  test "every test gets a fresh, empty folder" {
+    assert.equal(len(os.listdir(state.folder)), 0)
+  }
+}
+
+# 4. mock: the named members become recording doubles for the whole unit,
+#    reset before each test and put back after the unit.
+unit "asking the rate service" {
+  mock rates from "rates" {
+    fetch_rate returns 2
+  }
+  require invoice from "invoice"
+
+  test "one conversion is one call, with the currency" {
+    assert.equal(invoice.convert(5, "USD"), 10)
+    assert.equal(len(rates.fetch_rate.mock.calls), 1)
+    assert.equal(rates.fetch_rate.mock.calls[0][0], "USD")
+  }
+
+  test "calls are counted per test" {
+    assert.equal(len(rates.fetch_rate.mock.calls), 0)
+  }
+}
+
+# 5. skip(): a test that can't run here is reported as skipped, not passed.
+unit "printing" {
+  require helpers from "invoice_helpers"
+  require os from "os"
+
+  test "an invoice goes to the printer" {
+    name = helpers.printer(os.environ)      # skips unless INVOICE_PRINTER is set
+    assert.ok(len(name) > 0)
+  }
+}

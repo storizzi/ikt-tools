@@ -127,12 +127,21 @@ unit "NoThrow" {
 check('assert.throws fails when the block completes', r.status === 1, r.stdout);
 
 // 5. Refusals are compile errors, never silent.
+// `mock` works in python (test/unit-hooks.test.js runs it); what python
+// cannot mean is still refused.
 r = compileAndRun(`
 unit "Mocked" {
-  mock db from "./db" { get returns 1 }
+  mock db from "./db" {}
   test "x" { assert.ok(true) }
 }`);
-check('mock is refused for python', r.compileErrors && /mock.*not supported/i.test(String(r.compileErrors[0])),
+check('a member-less mock (jest automock) is refused for python', r.compileErrors && /automock/i.test(String(r.compileErrors[0])),
+  r.compileErrors && String(r.compileErrors[0]));
+r = compileAndRun(`
+unit "Mocked" {
+  mock db from "./db" { get resolves 1 }
+  test "x" { assert.ok(true) }
+}`);
+check('a `resolves` mock member is refused for python', r.compileErrors && /resolves.*node only/i.test(String(r.compileErrors[0])),
   r.compileErrors && String(r.compileErrors[0]));
 
 r = compileAndRun(`

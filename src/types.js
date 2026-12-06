@@ -347,8 +347,15 @@ function TeardownBlock(properties) {
 //   kind 'node'   → `require {…} from "path"` members + full statement-block tests; compiles to a jest `describe`.
 //   kind 'native' → optional `swift "Type"` / `kotlin "pkg.Type"` mappings + restricted
 //                   `expect Type fn(args) op literal` tests; compiles to XCTest / JUnit.
-function UnitSuite(name, { kind = 'node', requires = [], mocks = [], helpers = [], tests = [], tags = [], swiftType = null, kotlinType = null } = {}) {
-  return { type: NODE.UnitSuite, name, kind, requires, mocks, helpers, tests, tags, swiftType, kotlinType };
+// `hooks` (node kind only): `before each` / `after each` run around every test,
+// `before all` / `after all` once for the unit; each a list of statement blocks
+// in source order. `stateVars` are the names a `state a, b` member declared.
+function UnitSuite(name, { kind = 'node', requires = [], mocks = [], helpers = [], tests = [], tags = [], swiftType = null, kotlinType = null, hooks = null, stateVars = [] } = {}) {
+  return {
+    type: NODE.UnitSuite, name, kind, requires, mocks, helpers, tests, tags, swiftType, kotlinType,
+    hooks: hooks || { beforeAll: [], beforeEach: [], afterEach: [], afterAll: [] },
+    stateVars,
+  };
 }
 
 // `fn name(a, b) { ... return <expr> }` declared inside a unit — shared setup

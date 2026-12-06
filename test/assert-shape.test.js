@@ -118,5 +118,23 @@ check(
     === messageOf(() => rt.shapeExact({ count: '3', extra: 1 }, { count: 'number', gone: 'string' })),
 );
 
+// The python runtimes (ikt_unit, and ikt_api through it) must HAVE the
+// methods gen-python emits: they didn't, so a compiled shape assertion raised
+// AttributeError. Same rules, same diagnostics as the node runtime.
+if (!require('child_process').spawnSync('python3', ['--version']).error) {
+  const { execFileSync } = require('child_process');
+  const pyMessage = (call) => execFileSync('python3', ['-c', [
+    'import sys', `sys.path.insert(0, ${JSON.stringify(require('path').join(__dirname, '..', 'runtime', 'python'))})`,
+    'from ikt_unit import _Assert, IktAssertionError', 'a = _Assert()',
+    'try:', `    ${call}`, '    print("")', 'except IktAssertionError as e:', '    print(str(e))',
+  ].join('\n')], { encoding: 'utf8' }).replace(/\n$/, '');
+  check('python shape passes on a match', pyMessage('a.shape({"id": "a", "n": 1, "x": None}, {"id": "string", "n": "number", "x": "string?"})') === '');
+  check('python shape_exact reports the same diagnostics as node',
+    pyMessage('a.shape_exact({"count": "3", "extra": 1}, {"count": "number", "gone": "string"})')
+      === messageOf(() => rt.shapeExact({ count: '3', extra: 1 }, { count: 'number', gone: 'string' })));
+  check('python shape: a bool is not a number, nested and [spec] arrays walk',
+    /wrong type: "n" — expected number, got boolean/.test(pyMessage('a.shape({"n": True, "l": [{"k": 1}]}, {"n": "number", "l": [{"k": "number"}]})')));
+}
+
 assert.strictEqual(failures, 0, `${failures} assert.shape check(s) failed`);
 console.log('assert.shape: all checks passed');

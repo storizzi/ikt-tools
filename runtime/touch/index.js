@@ -52,6 +52,7 @@ class TouchDrag {
    *   down(bx,by) / move(bx,by) / up(bx,by) / tap(bx,by) — one event in backend coordinates
    *     (may return a promise; it is awaited)
    *   burst(points) — optional: moves then release in one go (see flick)
+ *   swipe(bx1, by1, bx2, by2, ms) — optional: a native scroll gesture (swipe() uses it)
  *   press(bx, by, holdMs) — optional: down + hold + 2px nudge in ONE call (start() uses it)
  *   path(points, stepMs) — optional: the held touch moves through points in ONE call
  *     (used by move() when present; for backends where each event costs a round-trip)
@@ -169,6 +170,34 @@ class TouchDrag {
     await sleep(200);
   }
 
+  /**
+   * Swipe from (x1,y1) to (x2,y2) in app coordinates and release — a scroll, not a
+   * held drag (no long-press hold first). One calibrated verb on every backend, so a
+   * test never converts points to device pixels itself. Uses backend.swipe when the
+   * platform has a native one (adb `input swipe`), else down → path / moves → up.
+   */
+  async swipe(x1, y1, x2, y2, { durationMs = 300, steps = 10, settleMs = 300 } = {}) {
+    if (this.down) await this.end();
+    const a = this.toBackend(x1, y1);
+    const b = this.toBackend(x2, y2);
+    if (this.backend.swipe) {
+      await this._send(() => this.backend.swipe(a.bx, a.by, b.bx, b.by, durationMs));
+    } else {
+      const stepMs = Math.max(1, Math.round(durationMs / steps));
+      const pts = [];
+      for (let i = 1; i <= steps; i++) pts.push({ bx: a.bx + ((b.bx - a.bx) * i) / steps, by: a.by + ((b.by - a.by) * i) / steps });
+      await this._send(() => this.backend.down(a.bx, a.by));
+      if (this.backend.path) {
+        await this._send(() => this.backend.path(pts, stepMs));
+      } else {
+        for (const p of pts) { await this._send(() => this.backend.move(p.bx, p.by)); await sleep(stepMs); }
+      }
+      await this._send(() => this.backend.up(b.bx, b.by));
+    }
+    this.pos = { x: x2, y: y2 };
+    await sleep(settleMs);
+  }
+
   /** Press and hold at (x,y) long enough to start a drag. */
   async start(x, y, { holdMs = 700 } = {}) {
     if (this.down) await this.end();
@@ -280,6 +309,7 @@ function adbBackend({ run }) {
       return spreadProbePoints(0, 0, Number(m[1]), Number(m[2]));
     },
     tap: (bx, by) => run(`shell input tap ${Math.round(bx)} ${Math.round(by)}`),
+    swipe: (x1, y1, x2, y2, ms) => run(`shell input swipe ${Math.round(x1)} ${Math.round(y1)} ${Math.round(x2)} ${Math.round(y2)} ${Math.max(1, Math.round(ms))}`),
     down: (bx, by) => ev('DOWN', bx, by),
     move: (bx, by) => ev('MOVE', bx, by),
     up: (bx, by) => ev('UP', bx, by),

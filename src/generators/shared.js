@@ -12,7 +12,9 @@ function escapeString(s, lang) {
     .replace(/\t/g, '\\t');
 
   if (lang === 'python') {
-    return escaped.replace(/"/g, '\\"');
+    // both quotes: the generator puts some strings in '…' (trace lines), and
+    // \' is just as valid inside "…"
+    return escaped.replace(/"/g, '\\"').replace(/'/g, "\\'");
   }
   if (lang === 'bash') {
     // For bash double-quoted strings, escape $, `, ", and !
@@ -123,7 +125,25 @@ function usesWs(node, seen = new Set()) {
   return Object.keys(node).some(k => usesWs(node[k], seen));
 }
 
+// Whether a scenario's generated test needs a `state` object: it declares
+// state, seeds a persona, inlines another scenario, calls a step (steps are
+// passed `state`), or its file has a `background` (which runs as a before hook
+// in every scenario and may write to state). Without one, the generated code
+// referenced an undeclared `state` (node: ReferenceError; python: NameError).
+function scenarioNeedsState(scenario, ast) {
+  const clauses = [];
+  for (const c of scenario.clauses || []) {
+    clauses.push(c);
+    if (c.type === 'AsBlock' && c.clauses) clauses.push(...c.clauses);
+  }
+  return scenario.stateVars.length > 0
+    || clauses.some(c => c.personaName || c.stepName || c.type === 'RunScenario')
+    || seedsPersona(scenario)
+    || !!(ast && ast.background);
+}
+
 module.exports = {
+  scenarioNeedsState,
   seedsPersona,
   usesStore,
   usesWs,

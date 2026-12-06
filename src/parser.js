@@ -417,6 +417,8 @@ function parse(tokens) {
     const mocks = [];
     const helpers = [];
     const tests = [];
+    const hooks = { beforeAll: [], beforeEach: [], afterEach: [], afterAll: [] };
+    const stateVars = [];
 
     let lastPos = -1;
     while (peek() !== T.RBRACE && peek() !== T.EOF) {
@@ -434,6 +436,13 @@ function parse(tokens) {
       } else if (peek() === T.IDENT && peekValue() === 'mock') {
         kind = kind || 'node';
         mocks.push(parseUnitMock());
+      } else if (peek() === 'before' || peek() === 'after') {
+        kind = kind || 'node';
+        const hook = parseUnitHook();
+        if (hook) hooks[hook.key].push(hook.body);
+      } else if (peek() === 'state') {
+        kind = kind || 'node';
+        stateVars.push(...parseStateDecl().vars);
       } else if (peek() === T.IDENT && peekValue() === 'fn') {
         // Shared setup for the unit's tests. Matched contextually (not as a
         // reserved word) so existing suites using `fn` as a variable or
@@ -453,7 +462,7 @@ function parse(tokens) {
         if (!kind) kind = unitTestLooksNative() ? 'native' : 'node';
         tests.push(kind === 'native' ? parseNativeUnitTest() : parseUnitTest());
       } else {
-        error(`Unexpected '${peekValue()}' inside unit (expected 'require', 'mock', 'fn', 'swift', 'kotlin', or 'test')`);
+        error(`Unexpected '${peekValue()}' inside unit (expected 'require', 'mock', 'fn', 'state', 'before', 'after', 'swift', 'kotlin', or 'test')`);
         synchronize();
       }
       skipNewlines();
@@ -465,7 +474,33 @@ function parse(tokens) {
     if ((kind || 'node') === 'native' && helpers.length > 0) {
       error("`fn` helpers are only supported in node (jest) units, not swift/kotlin ones");
     }
-    return AST.UnitSuite(name, { kind: kind || 'node', requires, mocks, helpers, tests, swiftType, kotlinType });
+    const hookCount = Object.values(hooks).reduce((n, list) => n + list.length, 0);
+    if ((kind || 'node') === 'native' && (hookCount > 0 || stateVars.length > 0)) {
+      error('`before`/`after` hooks and `state` are only supported in statement-block units, not swift/kotlin ones');
+    }
+    return AST.UnitSuite(name, { kind: kind || 'node', requires, mocks, helpers, tests, swiftType, kotlinType, hooks, stateVars });
+  }
+
+  // before each { … } | after each { … }   — around every test of the unit
+  // before all { … }  | after all { … }    — once for the unit
+  //
+  // A bare `before { … }` is refused in a unit. In an API `suite` it means
+  // "once for the suite"; reading it as "every test" here (jest's beforeEach)
+  // or as "once" (mocha's before) would each surprise half the authors, and
+  // the difference decides whether a test sees a fresh fixture. So the unit
+  // form says which it means. The body is still parsed, so the error is the
+  // only one reported.
+  function parseUnitHook() {
+    const tok = advance();             // 'before' | 'after'
+    const which = tok.type;
+    let scope = null;
+    if (peek() === 'each') { advance(); scope = 'Each'; }
+    else if (peek() === T.IDENT && peekValue() === 'all') { advance(); scope = 'All'; }
+    else {
+      error(`In a unit, say '${which} each { … }' (around every test) or '${which} all { … }' (once for the unit) — a bare '${which}' is ambiguous here`, tok);
+    }
+    const body = parseBlock();
+    return scope ? { key: which + scope, body: AST.Block(body) } : null;
   }
 
   // mock Binding from "path" { member, member resolves <expr>, member returns <expr> }

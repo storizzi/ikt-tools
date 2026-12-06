@@ -1,0 +1,31 @@
+# The due-date rule, ported to Swift (native/TodoRules.swift) and Kotlin
+# (native/TodoRules.kt) for a phone app. One source, two native test files:
+#   generated/swift/TodoKit/Tests/TodoKitTests/TodoRulesGeneratedTests.swift   (XCTest)
+#   generated/kotlin/TodoRulesGeneratedTest.kt                                (JUnit)
+# generate.js puts the Swift file in a small Swift package with TodoRules.swift,
+# so `swift test` runs it (run.js does, when Xcode is installed).
+#
+# A native unit uses `expect <Type> <function>(<args>) <op> <expected>`.
+# Swift keeps the argument label (days:), Kotlin drops it.
+unit "TodoRules" {
+  swift "TodoRules"
+  kotlin "com.example.todo.TodoRules"
+
+  test "days until due become words" {
+    expect String labelForDays(days: 0) == "due today"
+    expect String labelForDays(days: 1) == "due tomorrow"
+    expect String labelForDays(days: 4) == "due in 4 days"
+    expect String labelForDays(days: -2) == "overdue"
+  }
+
+  test "a title fits when it is 60 characters or fewer" {
+    expect Bool titleFits(length: 60)
+    expect Bool titleFits(length: 61) == false
+    expect Int maxTitle() == 60
+  }
+
+  test "the share of todos done" {
+    expect Double doneShare(done: 1, total: 3) == 0.3333 eps 1e-4
+    expect Double doneShare(done: 0, total: 0) == 0
+  }
+}

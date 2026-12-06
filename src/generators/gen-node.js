@@ -17,6 +17,7 @@ const { makeShapeAsserts } = require('../../runtime/assert-shape');
 // totp() is emitted as its own source, inline — a compiled test then needs no
 // run-time dependency on this package (see runtime/totp.js).
 const TOTP_SOURCE = require('../../runtime/totp').totp.toString();
+const WAIT_UNTIL_SOURCE = require('../../runtime/wait').waitUntil.toString();
 
 
 /**
@@ -131,7 +132,7 @@ function usesShapeAssert(ast) {
   catch { return true; }
 }
 
-const { indent, escapeString, formatComment, generatedHeader, seedsPersona, usesStore, usesWs } = require('./shared');
+const { indent, escapeString, formatComment, generatedHeader, seedsPersona, scenarioNeedsState, usesStore, usesWs } = require('./shared');
 
 function generate(ast, options = {}) {
   const suite = ast.suites[0];
@@ -1006,6 +1007,19 @@ function emitCall(expr, emitArgExpr) {
     ? expr.args.map(a => { if (isPromiseMap(a)) { bareMaps.add(a); return emitRaw(a); } return emitArg(a); }).join(', ')
     : expr.args.map(emitArg).join(', ');
 
+  // A unit's own runtime: patch()/skip() (runtime/node.js). Only inside a
+  // unit, and only on the shared runtime: jest has no skipped-at-run-time
+  // result and its own restore rules, so there they are refused rather than
+  // half-working.
+  if (unitRuntime && !expr.object && !isUserCallable(expr.method)
+      && (expr.method === 'patch' || expr.method === 'skip')) {
+    if (unitRuntime === 'jest') {
+      throw new Error(`\`${expr.method}()\` in a unit needs IKT's own runtime — compile with `
+        + "{ lang: 'node', runtime: 'shared' } or { lang: 'python' }. Under jest use jest.spyOn / test.skip.");
+    }
+    return `${expr.method === 'patch' ? '_iktPatch' : '_iktSkip'}(${args})`;
+  }
+
   // Built-in functions — unless the unit declares that name itself.
   if (!expr.object && !isUserCallable(expr.method)) {
     switch (expr.method) {
@@ -1057,6 +1071,10 @@ function emitCall(expr, emitArgExpr) {
       }
       case 'jsonStringify':
         return `JSON.stringify(${emitArg(expr.args[0])})`;
+      case 'waitUntil':
+        // waitUntil(read, cond?, opts?) — poll until cond(read()) holds, return the
+        // value; fails with the last value seen (runtime/wait.js, inlined).
+        return `(${WAIT_UNTIL_SOURCE})(${args})`;
       case 'totp':
         // totp(secretOrOtpauthUri[, atMs]) → the current RFC 6238 code, as the
         // user's authenticator app would show it (runtime/totp.js).
@@ -1549,6 +1567,8 @@ function isAsyncExpr(expr, uiMode) {
     if (isPromiseMap(expr)) return true;
     // sleep() is async (returns a Promise)
     if (!expr.object && expr.method === 'sleep' && !isUserCallable('sleep')) return true;
+    // waitUntil() polls and returns a Promise of the value
+    if (!expr.object && expr.method === 'waitUntil' && !isUserCallable('waitUntil')) return true;
     // A unit `fn` helper whose body awaits is emitted async (emitUnitHelpers).
     if (!expr.object && isAsyncUserCallable(expr.method)) return true;
     // A local arrow whose call yields a promise (asyncLocalArrows).
@@ -1606,13 +1626,18 @@ function generateSteps(ast, options = {}) {
   lines.push('};');
   lines.push('');
 
-  lines.push("const mongoValidator = require('../helpers/mongo-validator');");
-  lines.push('');
-
+  // The mongo validator only when a step uses it: an unconditional require
+  // made every steps module fail to load in a project without one.
+  const body = [];
   for (const step of stepDefs) {
-    emitStepDef(step, lines, 0);
+    emitStepDef(step, body, 0);
+    body.push('');
+  }
+  if (body.some((l) => /\bmongoValidator\./.test(l))) {
+    lines.push("const mongoValidator = require('../helpers/mongo-validator');");
     lines.push('');
   }
+  lines.push(...body);
 
   // Export all steps as a map
   lines.push('const steps = {');
@@ -1765,7 +1790,7 @@ function emitScenario(scenario, lines, depth, ast) {
       lines.push(`${indent(depth)}suite('${testName}', ACTIONS, VERSIONS, async (ctx, { test, assert, before, after }) => {`);
       lines.push('');
 
-      if (scenario.stateVars.length > 0) {
+      if (scenarioNeedsState(scenario, ast)) {
         lines.push(`${indent(depth + 1)}const state = {};`);
         lines.push('');
       }
@@ -1820,7 +1845,7 @@ function emitScenario(scenario, lines, depth, ast) {
   const hasPersonaClauses = scenario.clauses.some(c =>
     c.personaName || (c.type === 'AsBlock' && c.clauses && c.clauses.some(ac => ac.personaName))
   );
-  if (scenario.stateVars.length > 0 || hasPersonaClauses || hasRunScenario || seedsPersona(scenario)) {
+  if (hasPersonaClauses || hasRunScenario || scenarioNeedsState(scenario, ast)) {
     lines.push(`${indent(depth + 1)}const state = {};`);
     lines.push('');
   }
@@ -2771,7 +2796,57 @@ function collectRequireConflicts(units, rewrite) {
   return conflicts;
 }
 
+// Set while a unit file is generated: 'jest' | 'shared' (see emitCall's patch/skip).
+let unitRuntime = null;
+
+const UNIT_HOOKS = [
+  ['beforeAll', 'beforeAll'], ['beforeEach', 'beforeEach'],
+  ['afterEach', 'afterEach'], ['afterAll', 'afterAll'],
+];
+
+function unitHooksOf(unit) {
+  return unit.hooks || { beforeAll: [], beforeEach: [], afterEach: [], afterAll: [] };
+}
+
+function unitHasHooks(unit) {
+  const h = unitHooksOf(unit);
+  return UNIT_HOOKS.some(([k]) => h[k].length > 0);
+}
+
+/** A unit's builtin calls to `name` that the unit does not shadow itself. */
+function unitCallsBuiltin(unit, name) {
+  const own = new Set((unit.helpers || []).map(h => h.name));
+  for (const req of (unit.requires || [])) (req.names || [req.binding]).forEach(n => own.add(n));
+  for (const m of (unit.mocks || [])) if (m.binding) own.add(m.binding);
+  if (own.has(name)) return false;
+  let found = false;
+  const walk = (node) => {
+    if (found || !node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    if (node.type === 'Call' && !node.object && node.method === name) { found = true; return; }
+    for (const k of Object.keys(node)) walk(node[k]);
+  };
+  walk(unit);
+  return found;
+}
+
+/** `state` for a unit with hooks (or a `state` member): what a hook hands the tests. */
+function unitNeedsState(unit) {
+  return unitHasHooks(unit) || (unit.stateVars || []).length > 0;
+}
+
+function emitHookBody(block, lines, depth) {
+  const body = (block && block.body) || [];
+  const emitCtx = { tryLocals: collectTryLocals(body), reassigned: collectReassigned(body), declared: new Set(), awaitBareCalls: true };
+  emitStatements(body, lines, depth, emitCtx);
+}
+
 function generateUnit(ast, options = {}) {
+  unitRuntime = options.runtime === 'shared' ? 'shared' : 'jest';
+  try { return generateUnitFile(ast, options); } finally { unitRuntime = null; }
+}
+
+function generateUnitFile(ast, options = {}) {
   asyncLocalArrows = new Set();
   const units = ast.units || [];
   if (units.length === 0) return '';
@@ -2898,7 +2973,17 @@ function generateUnit(ast, options = {}) {
     // `declared` = every require/mock binding in the file (one module scope).
     withUserCallables(unitCallables(declared, unit), unit, () => {
       lines.push(`describe(${JSON.stringify(unit.name)}, () => {`);
+      if (unitNeedsState(unit)) lines.push(`${indent(1)}const state = {};`);
       emitUnitHelpers(unit, lines, 1);
+      // jest's own hooks: afterEach/afterAll run however the test ended.
+      const hooks = unitHooksOf(unit);
+      for (const [key, jestName] of UNIT_HOOKS) {
+        for (const block of hooks[key]) {
+          lines.push(`${indent(1)}${jestName}(async () => {`);
+          emitHookBody(block, lines, 2);
+          lines.push(`${indent(1)}});`);
+        }
+      }
       for (const t of (unit.tests || [])) {
         lines.push(`${indent(1)}test(${JSON.stringify(t.name)}, async () => {`);
         const tryLocals = collectTryLocals(t.body);
@@ -2947,7 +3032,14 @@ function generateUnitShared(units, options = {}) {
   lines.push(' * Auto-generated by the IKT compiler (unit → shared runtime) — do not edit manually.');
   lines.push(` * ${options.editHint || 'Edit the .ikt source and recompile.'}`);
   lines.push(' */');
-  lines.push("const { suite } = require('ikt-tools/runtime/node');");
+  // Each unit with hooks, or calling patch(), runs its tests in scopes the
+  // runtime opens and closes (unitScope / runEach); skip() is the runtime's.
+  const scoped = (u) => unitHasHooks(u) || unitCallsBuiltin(u, 'patch');
+  const runtimeNames = ['suite'];
+  if (units.some(u => unitCallsBuiltin(u, 'patch'))) runtimeNames.push('patch: _iktPatch');
+  if (units.some(u => unitCallsBuiltin(u, 'skip'))) runtimeNames.push('skip: _iktSkip');
+  if (units.some(scoped)) runtimeNames.push('unitScope: _iktUnitScope', 'runEach: _iktRunEach');
+  lines.push(`const { ${runtimeNames.join(', ')} } = require('ikt-tools/runtime/node');`);
   if (esm) {
     lines.push("const { pathToFileURL } = require('url');");
     lines.push("const path = require('path');");
@@ -2990,7 +3082,29 @@ function generateUnitShared(units, options = {}) {
     // Requires are scoped to this suite's callback here, so only this unit's
     // own declarations shadow builtins.
     withUserCallables(unitCallables([], unit), unit, () => {
+      if (unitNeedsState(unit)) lines.push(`${indent(1)}const state = {};`);
       emitUnitHelpers(unit, lines, 1);
+      const isScoped = scoped(unit);
+      const hooks = unitHooksOf(unit);
+      if (isScoped) {
+        // The unit's scope opens in its FIRST before hook and closes in its
+        // LAST after hook, which the runtime runs whatever failed before it.
+        lines.push(`${indent(1)}const _iktScope = _iktUnitScope();`);
+        lines.push(`${indent(1)}before(async () => { _iktScope.open(); });`);
+        for (const block of hooks.beforeAll) {
+          lines.push(`${indent(1)}before(async () => {`);
+          emitHookBody(block, lines, 2);
+          lines.push(`${indent(1)}});`);
+        }
+        lines.push(`${indent(1)}const _iktEach = { before: [], after: [] };`);
+        for (const [key, list] of [['beforeEach', 'before'], ['afterEach', 'after']]) {
+          for (const block of hooks[key]) {
+            lines.push(`${indent(1)}_iktEach.${list}.push(async () => {`);
+            emitHookBody(block, lines, 2);
+            lines.push(`${indent(1)}});`);
+          }
+        }
+      }
       for (const t of (unit.tests || [])) {
         lines.push(`${indent(1)}test(${JSON.stringify(t.name)}, [], async (ctx, assert) => {`);
         const tryLocals = collectTryLocals(t.body);
@@ -2998,8 +3112,22 @@ function generateUnitShared(units, options = {}) {
         // Unit bodies: await every bare call (see emitAssignment) — the
         // functions under test may be async and await-on-sync is a no-op.
         const emitCtx = { tryLocals, reassigned, declared: new Set(), awaitBareCalls: true };
-        emitStatements(t.body, lines, 2, emitCtx);
+        if (isScoped) {
+          lines.push(`${indent(2)}await _iktRunEach(_iktEach, async () => {`);
+          emitStatements(t.body, lines, 3, emitCtx);
+          lines.push(`${indent(2)}});`);
+        } else {
+          emitStatements(t.body, lines, 2, emitCtx);
+        }
         lines.push(`${indent(1)}});`);
+      }
+      if (isScoped) {
+        for (const block of hooks.afterAll) {
+          lines.push(`${indent(1)}after(async () => {`);
+          emitHookBody(block, lines, 2);
+          lines.push(`${indent(1)}});`);
+        }
+        lines.push(`${indent(1)}after(async () => { await _iktScope.close(); });`);
       }
     });
     lines.push(closeSuite(unit.tags));

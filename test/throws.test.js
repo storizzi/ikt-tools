@@ -43,7 +43,13 @@ check('node: fails when block completes', node.code.includes("if (!_iktThrew) th
 check('node: catch body emitted with authored var', /catch \(err\) \{[\s\S]*?err captured/.test(node.code));
 
 const py = ikt.compile(SRC, { lang: 'python', displayName: 'Demo', actions: ACTIONS });
-check('python compiles + raises on completion', py.errors.length === 0 && py.code.includes("raise AssertionError('dup must be rejected')"));
+check('python compiles + raises on completion', py.errors.length === 0 && py.code.includes('raise AssertionError("dup must be rejected")'));
+{
+  // An apostrophe in the message must not end the python string (it did: the
+  // message was put in '…' with only " escaped, so the output didn't parse).
+  const q = ikt.compileUnit('unit "u" {\n  require m from "m"\n  test "t" {\n    assert.throws "it can\'t \\"pass\\"" { m.f() }\n  }\n}\n', { lang: 'python' });
+  check("python: a message with ' and \" compiles and parses", q.errors.length === 0, JSON.stringify(q.errors.map(e => e.message)));
+}
 
 const sh = ikt.compile(SRC, { lang: 'bash', displayName: 'Demo', actions: ACTIONS });
 check('bash compiles + fails on zero exit', sh.errors.length === 0 && sh.code.includes('ASSERT FAIL: dup must be rejected'));

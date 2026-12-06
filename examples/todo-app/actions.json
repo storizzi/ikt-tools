@@ -1,0 +1,9 @@
+[
+  { "id": "todos-list",     "version": "1.0.0", "category": "todos", "method": "GET",    "path": "/api/todos",               "pathParams": [],     "hasBody": false },
+  { "id": "todos-create",   "version": "1.0.0", "category": "todos", "method": "POST",   "path": "/api/todos",               "pathParams": [],     "hasBody": true },
+  { "id": "todos-get",      "version": "1.0.0", "category": "todos", "method": "GET",    "path": "/api/todos/{id}",          "pathParams": ["id"], "hasBody": false },
+  { "id": "todos-complete", "version": "1.0.0", "category": "todos", "method": "POST",   "path": "/api/todos/{id}/complete", "pathParams": ["id"], "hasBody": false },
+  { "id": "todos-delete",   "version": "1.0.0", "category": "todos", "method": "DELETE", "path": "/api/todos/{id}",          "pathParams": ["id"], "hasBody": false },
+  { "id": "todos-summary",  "version": "1.0.0", "category": "todos", "method": "GET",    "path": "/api/summary",             "pathParams": [],     "hasBody": false },
+  { "id": "todos-tidy",     "version": "1.0.0", "category": "todos", "method": "POST",   "path": "/api/tidy",                "pathParams": [],     "hasBody": false }
+]

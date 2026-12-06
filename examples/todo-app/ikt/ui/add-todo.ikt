@@ -1,0 +1,38 @@
+# A browser test of public/index.html: the same "completing a todo" story, but
+# clicking the page instead of calling the API. Compiled to
+# generated/node/ui/add-todo.js; run.js drives it through IKT's web driver
+# (runtime/web-driver) when Playwright is installed, and reports it SKIPPED when not.
+#
+# The same scenario style drives an iOS simulator or Android emulator: tag it
+# @ios / @android and use a profile with driver "ios", "android" or "mobile".
+# That needs a real app on the device, so this example stays in the browser.
+
+profile "laptop" {
+  driver: "web"
+  viewport: 1024, 700
+}
+
+@ui
+scenario "Adding and completing a todo in the page" {
+  given {
+    use profile "laptop"
+    browser.navigateTo("/")
+    browser.waitForSelector("#title")
+  }
+  when {
+    browser.fillField("#title", "Water the plants")
+    browser.clickSelector("#add")
+    browser.waitForText("Water the plants")
+  }
+  and {
+    browser.clickSelector("li:last-child input[type=checkbox]")
+  }
+  then {
+    # the new todo is the last row; once ticked it is struck through and says "done"
+    browser.waitForSelector("#list li.done:last-child")
+    label = browser.evalInPage("document.querySelector('#list li:last-child .label').textContent")
+    assert.equal(label, "done")
+    errors = browser.consoleErrors()
+    assert.equal(len(errors), 0)
+  }
+}

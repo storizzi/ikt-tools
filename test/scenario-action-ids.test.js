@@ -72,5 +72,106 @@ scenario "Quoted" ["shares-get"] {
 `);
 check('quoted ids are accepted, as they are on a test', quoted.errors.length === 0 && quoted.code.includes("const ACTIONS = ['shares-get'];"));
 
-assert.strictEqual(failures, 0, `${failures} scenario-action-id check(s) failed`);
-console.log('scenario action ids: all checks passed');
+// ── Steps, background and state (found building examples/todo-app) ──────────
+// A file with a `background`, steps and data-driven rows but no `state` line
+// generated code that used an undeclared `state` (node ReferenceError, python
+// NameError); python's rows also dropped the background; a steps module always
+// required ../helpers/mongo-validator; python stepModules without a `module`
+// produced `from undefined import steps`; python wrote `client.items` (a
+// category named like a dict method) as a bare `client["items"]`; and a python
+// step whose `try` caught something raised NameError on _ikt_trace_enabled.
+// These run the generated code (the category is "items" on purpose).
+{
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { spawnSync } = require('child_process');
+  const ITEMS = [{ id: 'items-create', version: '1.0.0', method: 'POST', path: '/items', hasBody: true, category: 'items' }];
+  const STEPS = `
+step "an item named" (name) {
+  state.made = client.items.itemsCreate({ name: name })
+}
+
+step "nothing to undo" () {
+  try { client.items.itemsUndo("x") }
+}
+`;
+  const SCENARIOS = `
+background {
+  state.before = "ran"
+}
+
+scenario "Named" [items-create] {
+  given "an item named" ("a")
+  when "nothing to undo" ()
+  then { assert.equal(state.made.name, "a") }
+}
+
+scenario "Rows" with (name) [("x"), ("y")] {
+  given "an item named" (name)
+  then {
+    assert.equal(state.before, "ran")
+    assert.equal(state.made.name, name)
+  }
+}
+`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ikt-scenario-state-'));
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+
+  // Node
+  const steps = ikt.compileSteps(STEPS, { lang: 'node' });
+  check('node steps compile', steps.errors.length === 0);
+  check('node steps do not require a mongo validator they never use', !steps.code.includes('mongo-validator'));
+  const scen = ikt.compileScenario(SCENARIOS, { lang: 'node', actions: ITEMS, stepModules: [{ varName: 'common', path: '../steps/common', module: 'steps.common' }] });
+  check('node scenarios compile', scen.errors.length === 0);
+  write('helpers/test-framework.js', `module.exports = require(${JSON.stringify(path.join(__dirname, '..', 'runtime', 'node'))});`);
+  write('steps/common.js', steps.code);
+  write('scenarios/s.test.js', scen.code);
+  const fw = require('../runtime/node');
+  fw.reset();
+  require(path.join(dir, 'scenarios', 's.test.js'));
+  const client = { items: { itemsCreate: async (body) => ({ id: '1', ...body }), itemsUndo: async () => { throw new Error('404'); } } };
+  // eslint-disable-next-line no-undef
+  const done = fw.runSuites(null, { client }).then((res) => {
+    check('node: the scenario and both rows pass (state declared, background run in every row)',
+      res.tests.length === 3 && res.tests.every((t) => t.status === 'pass') && res.errors.length === 0);
+    if (res.errors.length) console.log(res.errors);
+    fw.reset();
+
+    // Python
+    const nameless = ikt.compileScenario(SCENARIOS, { lang: 'python', actions: ITEMS, stepModules: [{ varName: 'common', path: '../steps/common' }] });
+    check('python: stepModules without `module` is a compile error, not `from undefined import`',
+      nameless.errors.length === 1 && /module/.test(nameless.errors[0].message));
+    if (spawnSync('python3', ['--version']).error) { console.log('  - python3 not on PATH: python run skipped'); return; }
+    const pySteps = ikt.compileSteps(STEPS, { lang: 'python' });
+    const pyScen = ikt.compileScenario(SCENARIOS, { lang: 'python', actions: ITEMS, stepModules: [{ varName: 'common', path: '../steps/common', module: 'steps.common' }] });
+    check('python scenarios compile', pySteps.errors.length === 0 && pyScen.errors.length === 0);
+    write('py/helpers/__init__.py', '');
+    write('py/helpers/test_framework.py', `import sys\nsys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'runtime', 'python'))})\nfrom ikt_api import *`);
+    write('py/steps/__init__.py', '');
+    write('py/steps/common.py', pySteps.code);
+    write('py/scenarios/s.py', pyScen.code);
+    write('py/host.py', [
+      'import contextlib, json, sys, types',
+      `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'runtime', 'python'))})`,
+      'import ikt_api',
+      'def _undo(_id): raise RuntimeError("404")',
+      'items = types.SimpleNamespace(items_create=lambda body: ikt_api.wrap(dict(body, id="1")), items_undo=_undo)',
+      '@contextlib.contextmanager',
+      'def ctx(_name):',
+      '    yield {"client": types.SimpleNamespace(items=items)}',
+      'rs = ikt_api.run_modules([sys.argv[1]], ctx)',
+      'print(json.dumps([[r.test, r.ok, r.detail] for r in rs]))',
+    ].join('\n'));
+    const r = spawnSync('python3', [path.join(dir, 'py', 'host.py'), path.join(dir, 'py', 'scenarios', 's.py')], { encoding: 'utf8' });
+    let rows = [];
+    try { rows = JSON.parse(r.stdout); } catch { console.log(r.stdout, r.stderr); }
+    check('python: the scenario and both rows pass (state declared, background run in every row)',
+      rows.length === 3 && rows.every((x) => x[1]));
+    if (rows.some((x) => !x[1])) console.log(rows);
+  });
+  done.then(() => {
+    assert.strictEqual(failures, 0, `${failures} scenario-action-id check(s) failed`);
+    console.log('scenario action ids: all checks passed');
+  }).catch((e) => { console.error(e); process.exit(1); });
+}

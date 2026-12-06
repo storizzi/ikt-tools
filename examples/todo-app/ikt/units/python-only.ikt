@@ -1,0 +1,77 @@
+# Python-only unit features, testing rules/todo_rules.py. Compiled to
+# generated/python/units/python_only.py and run on IKT's Python runner.
+# `require x from "name"` (no slash) is a plain `import name`: run.js puts
+# rules/ and helpers/ on PYTHONPATH.
+
+# 1. mock: the named functions become recording stand-ins for the whole unit,
+#    reset before each test and put back after the unit.
+unit "a pinned clock (mock)" {
+  mock rules from "todo_rules" {
+    today returns "2026-12-06"
+  }
+
+  test "the label uses the mocked today()" {
+    assert.equal(rules.dueLabel("2026-12-07"), "due tomorrow")
+    assert.equal(len(rules.today.mock.calls), 1)
+  }
+
+  test "calls are counted per test, and a mock can be reprogrammed" {
+    assert.equal(len(rules.today.mock.calls), 0)
+    rules.today.mockReturnValue("2026-12-08")
+    assert.equal(rules.dueLabel("2026-12-07"), "overdue")
+  }
+}
+
+# 2. patch() on a dictionary: an environment variable for one test.
+#    `true` as the fourth argument adds the key if it is not set.
+unit "settings from the environment" {
+  require os from "os"
+
+  test "a variable set for one test" {
+    patch(os.environ, "TODO_THEME", "dark", true)
+    assert.equal(os.environ["TODO_THEME"], "dark")
+  }
+
+  test "is gone in the next" {
+    assert.equal(os.environ.get("TODO_THEME"), null)
+  }
+}
+
+# 3. Fixtures from a plain Python helper module (helpers/todo_helpers.py),
+#    using on_cleanup / require_command / require_module / skip.
+unit "exporting todos" {
+  require helpers from "todo_helpers"
+  require os from "os"
+
+  before each {
+    state.folder = helpers.export_folder()     # removed after each test (on_cleanup)
+  }
+
+  test "todos are written as JSON" {
+    path = helpers.write_todos([{ "title": "Buy milk", "done": false }], state.folder)
+    assert.ok(helpers.exists(path))
+    state.written = path
+  }
+
+  test "each test gets a fresh folder, and the last one was removed" {
+    assert.equal(len(os.listdir(state.folder)), 0)
+    assert.equal(helpers.exists(state.written), false)
+  }
+
+  test "the export can be committed with git" {
+    git = helpers.git_path()                   # skipped when git is not installed
+    assert.includes(git, "git")
+  }
+
+  test "the export can be written as YAML" {
+    yaml = helpers.yaml_module()               # skipped when PyYAML is not installed
+    assert.includes(yaml.safe_dump({ "title": "Tea" }), "Tea")
+  }
+
+  test "reminders are sent" {
+    if os.environ.get("TODO_REMINDERS") != "1" {
+      helpers.needs_reminders_service()        # skip() from a helper
+    }
+    assert.ok(true)
+  }
+}

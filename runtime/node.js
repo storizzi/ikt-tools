@@ -25,6 +25,12 @@
  *   run(ctx)                 run-everything runner; before-hook failure skips that
  *                            suite's tests; returns { passed, failed, failures }
  *   getTestedActions/getSuiteNames/printResults/reset
+ *   skip(reason)             a test (or, from a before hook, the suite) is SKIPPED —
+ *                            counted apart by both runners, never as a pass
+ *   patch(obj, key, value)   replace a property until the current scope ends;
+ *   onCleanup(fn)            run fn then (LIFO with patches). Scopes are opened by
+ *   unitScope()/runEach()    the code gen-node emits for a `unit` with hooks
+ *                            (runtime 'shared'): one per unit, one per test
  *
  * assert.equal is strict for primitives and JSON-deep for objects (a superset
  * of strict — anything strictly equal also passes). Use strictEqual to demand
@@ -56,6 +62,120 @@ const { applyOverrides, restoreOverrides } = require('./overrides');
 const { isDeepStrictEqual } = require('util');
 
 const j = (v) => { try { return JSON.stringify(v); } catch { return String(v); } };
+
+// --- skip / patch / scopes (unit suites) ---------------------------------------
+//
+// The python unit runtime (runtime/python/ikt_unit.py) has the same contract:
+// skip() is a result of its own, and patch()/onCleanup() are undone when the
+// innermost open scope closes — the test's, or the unit's when called from a
+// `before all` — newest first, every undo run even when one throws.
+
+class SkipError extends Error {
+  constructor(reason) {
+    super(reason ? String(reason) : 'skipped');
+    this.name = 'IktSkip';
+    this.iktSkip = true;
+    this.reason = this.message;
+  }
+}
+
+/** Stop here: this test (or, from a before hook, the whole suite) is skipped. */
+function skip(reason) { throw new SkipError(reason); }
+
+const isSkip = (e) => !!(e && e.iktSkip);
+
+const scopes = [];
+
+function currentScope(what) {
+  if (!scopes.length) {
+    throw new Error(`${what}() called outside a test or hook — nothing would ever undo it`);
+  }
+  return scopes[scopes.length - 1];
+}
+
+/** Run `fn` when the current test (or, from `before all`, the unit) ends. */
+function onCleanup(fn) { currentScope('onCleanup').push(fn); return fn; }
+
+/**
+ * Set `target[key] = value` until the current scope closes. A key the target
+ * does not have is refused unless `create` — a misspelt name would patch
+ * nothing and the test would pass against the real code. Returns the value it
+ * replaced, so a fake can call through.
+ */
+function patch(target, key, value, create = false) {
+  const scope = currentScope('patch');
+  if (target == null) throw new TypeError(`patch: cannot patch ${key} of ${target}`);
+  if (!create && !(key in Object(target))) {
+    throw new Error(`patch: the target has no property ${JSON.stringify(key)} (pass create = true to add one)`);
+  }
+  const own = Object.prototype.hasOwnProperty.call(target, key);
+  const desc = own ? Object.getOwnPropertyDescriptor(target, key) : null;
+  const previous = target[key];
+  target[key] = value;
+  scope.push(() => {
+    if (own) Object.defineProperty(target, key, desc);
+    else delete target[key];
+  });
+  return previous;
+}
+
+async function closeScope(scope) {
+  const errors = [];
+  while (scope.length) {
+    const undo = scope.pop();
+    try { await undo(); } catch (e) { errors.push(e); }
+  }
+  return errors;
+}
+
+/**
+ * A unit's own scope: open() in its first before hook, close() in its last
+ * after hook. close() undoes what `before all` patched and throws the first
+ * undo error (the runners report a throwing after hook).
+ */
+function unitScope() {
+  let scope = null;
+  return {
+    open() { scope = []; scopes.push(scope); },
+    async close() {
+      if (!scope) return;
+      const i = scopes.lastIndexOf(scope);
+      if (i >= 0) scopes.splice(i, 1);
+      const errors = await closeScope(scope);
+      scope = null;
+      if (errors.length) throw errors[0];
+    },
+  };
+}
+
+/**
+ * One test inside its own scope: before-each hooks, the body, then — however
+ * those ended — the after-each hooks and the scope's undo. Rethrows the first
+ * failure; a skip stands unless teardown then fails.
+ */
+async function runEach(hooks, body) {
+  const scope = [];
+  scopes.push(scope);
+  let failure = null;
+  let skipped = null;
+  try {
+    for (const h of (hooks && hooks.before) || []) await h();
+    await body();
+  } catch (e) {
+    if (isSkip(e)) skipped = e; else failure = e;
+  }
+  for (const h of (hooks && hooks.after) || []) {
+    try { await h(); } catch (e) {
+      if (!isSkip(e) && !failure) failure = new Error(`after each: ${e.message}`);
+    }
+  }
+  const i = scopes.lastIndexOf(scope);
+  if (i >= 0) scopes.splice(i, 1);
+  const undoErrors = await closeScope(scope);
+  if (!failure && undoErrors.length) failure = new Error(`undoing a patch/cleanup: ${undoErrors[0].message}`);
+  if (failure) throw failure;
+  if (skipped) throw skipped;
+}
 function fail(msg, fallback) {
   throw new AssertionError(msg || fallback || 'assertion failed');
 }
@@ -331,6 +451,15 @@ async function runSuites(suiteNames, ctx) {
     for (const b of reg.befores) {
       try { await b(ctx); } catch (err) { beforeErr = err; break; }
     }
+    if (isSkip(beforeErr)) {
+      for (const t of reg.tests) {
+        console.log(colors.yellow(`  SKIP  ${t.name} — ${beforeErr.reason}`));
+        results.skipped++;
+        results.tests.push({ suite: s.name, name: t.name, status: 'skip', durationMs: 0, reason: beforeErr.reason });
+      }
+      await runAfters(reg, ctx, s.name);
+      continue;
+    }
     if (beforeErr) {
       console.log(colors.red(`  before() failed: ${beforeErr.message}`));
       results.failed += reg.tests.length;
@@ -356,6 +485,12 @@ async function runSuites(suiteNames, ctx) {
         results.tests.push({ suite: s.name, name: t.name, status: 'pass', durationMs: Date.now() - started });
         trackActions(s, t, 'passed');
       } catch (err) {
+        if (isSkip(err)) {
+          console.log(colors.yellow(`  SKIP  ${t.name} — ${err.reason}`));
+          results.skipped++;
+          results.tests.push({ suite: s.name, name: t.name, status: 'skip', durationMs: Date.now() - started, reason: err.reason });
+          continue;
+        }
         console.log(colors.red(`  FAIL  ${t.name}: ${err.message}`));
         results.failed++;
         results.errors.push({ suite: s.name, test: t.name, error: err.message });
@@ -390,6 +525,7 @@ async function runAfters(reg, ctx, suiteName) {
 async function run(ctx) {
   let passed = 0;
   let failed = 0;
+  let skipped = 0;
   const failures = [];
 
   for (const s of suites) {
@@ -405,8 +541,10 @@ async function run(ctx) {
     }
 
     let beforeOk = true;
+    let skipAll = null;
     for (const b of reg.befores) {
       try { await b(ctx); } catch (e) {
+        if (isSkip(e)) { skipAll = e.reason; break; }
         beforeOk = false;
         failed++;
         failures.push(`${s.name}: before hook — ${e.message}`);
@@ -416,6 +554,11 @@ async function run(ctx) {
     }
 
     for (const t of reg.tests) {
+      if (skipAll !== null) {
+        skipped++;
+        console.log(`  ${colors.yellow('–')} ${t.name} ${colors.dim(`(skipped: ${skipAll})`)}`);
+        continue;
+      }
       if (!beforeOk) {
         console.log(`  ${colors.yellow('–')} ${t.name} ${colors.dim('(skipped: before hook failed)')}`);
         continue;
@@ -426,6 +569,11 @@ async function run(ctx) {
         console.log(`  ${colors.green('✓')} ${t.name}`);
         trackActions(s, t, 'passed');
       } catch (e) {
+        if (isSkip(e)) {
+          skipped++;
+          console.log(`  ${colors.yellow('–')} ${t.name} ${colors.dim(`(skipped: ${e.reason})`)}`);
+          continue;
+        }
         failed++;
         failures.push(`${s.name} › ${t.name}: ${e.message}`);
         console.error(`  ${colors.red('✗')} ${t.name} — ${e.message}`);
@@ -440,13 +588,14 @@ async function run(ctx) {
   }
 
   console.log('');
+  const skippedNote = skipped ? `, ${skipped} skipped` : '';
   if (failed === 0) {
-    console.log(colors.green(`✓ PASSED — ${passed} test(s) across ${suites.length} suite(s)`));
+    console.log(colors.green(`✓ PASSED — ${passed} test(s) across ${suites.length} suite(s)${skippedNote}`));
   } else {
-    console.error(colors.red(`✗ FAILED — ${failed} failure(s), ${passed} passed`));
+    console.error(colors.red(`✗ FAILED — ${failed} failure(s), ${passed} passed${skippedNote}`));
     for (const f of failures) console.error(colors.red(`    • ${f}`));
   }
-  return { passed, failed, failures };
+  return { passed, failed, skipped, failures };
 }
 
 // --- reporting / utilities -----------------------------------------------------
@@ -494,6 +643,13 @@ module.exports = {
   applyOverrides,
   restoreOverrides,
   AssertionError,
+  // Unit suites (runtime 'shared'): skip, patch and the scopes that undo it.
+  skip,
+  SkipError,
+  patch,
+  onCleanup,
+  unitScope,
+  runEach,
   // The WebSocket client behind `ws.*` and `expect` (runtime/ws.js), used when
   // the runner puts none on ctx.ws.
   ws: require('./ws'),

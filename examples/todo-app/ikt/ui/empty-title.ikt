@@ -1,0 +1,23 @@
+# A second browser scenario. A UI .ikt file holds ONE scenario (the browser
+# runner loads one per file), so each gets its own file.
+
+profile "laptop" {
+  driver: "web"
+  viewport: 1024, 700
+}
+
+@ui
+scenario "An empty title shows the server's message" {
+  given {
+    use profile "laptop"
+    browser.navigateTo("/")
+    browser.waitForSelector("#title")
+  }
+  when {
+    browser.fillField("#title", "   ")
+    browser.clickSelector("#add")
+  }
+  then {
+    browser.waitForText("title is empty")
+  }
+}

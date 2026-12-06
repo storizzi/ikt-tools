@@ -1,0 +1,118 @@
+# Unit tests for the to-do rules. This ONE file is compiled twice:
+#   to JavaScript, testing rules/todo_rules.js  (generated/node/units/rules.test.js)
+#   to Python,     testing rules/todo_rules.py  (generated/python/units/rules.py)
+# `require` names the module without an extension; generate.js adds .js or .py.
+
+# 1. Plain tests: call a function, check the answer.
+unit "titles" {
+  require rules from "../../rules/todo_rules"
+
+  test "extra spaces are taken out" {
+    assert.equal(rules.cleanTitle("  Buy   milk "), "Buy milk")
+  }
+
+  test "a title that is only spaces is refused" {
+    # assert.throws: the block MUST throw; `catch` lets you look at the error.
+    assert.throws "an empty title should be refused" {
+      rules.cleanTitle("   ")
+    } catch (err) {
+      assert.equal(err.message, "title is empty")
+    }
+  }
+
+  test "a long title is refused, naming the limit" {
+    assert.throws "a 61-character title should be refused" {
+      rules.cleanTitle("Write the longest to-do title anyone has ever written, ever!!")
+    } catch (err) {
+      assert.includes(err.message, "60 characters")
+    }
+  }
+
+  test "the summary counts done and open todos" {
+    todos = [{ title: "a", done: true }, { title: "b", done: false }, { title: "c", done: false }]
+    assert.equal(rules.summary(todos), { total: 3, done: 1, open: 2 })
+    assert.shape(rules.summary([]), { total: "number", done: "number", open: "number" })
+  }
+}
+
+# 2. patch(): pin "today" so a date test gives the same answer every day.
+#    The patch is undone when the test ends, pass or fail.
+unit "due dates" {
+  require rules from "../../rules/todo_rules"
+
+  test "a todo due today says so" {
+    patch(rules, "today", () => "2026-12-06")
+    assert.equal(rules.dueLabel("2026-12-06"), "due today")
+    assert.equal(rules.dueLabel("2026-12-07"), "due tomorrow")
+    assert.equal(rules.dueLabel("2026-12-10"), "due in 4 days")
+  }
+
+  test "a date in the past is overdue" {
+    patch(rules, "today", () => "2026-12-06")
+    assert.equal(rules.dueLabel("2026-12-01"), "overdue")
+  }
+
+  test "the patch is gone in the next test" {
+    # today() is the real clock again: it is a YYYY-MM-DD date, not the pinned one
+    # (unless this runs on 6 December 2026).
+    assert.equal(len(rules.today()), 10)
+    assert.equal(rules.dueLabel(rules.today()), "due today")
+  }
+
+  test "a done todo, or one with no date, has no countdown" {
+    assert.equal(rules.dueLabel("2020-01-01", true), "done")
+    assert.equal(rules.dueLabel(null), "no due date")
+  }
+}
+
+# 3. Hooks and state: before all / before each / after each / after all.
+#    A hook hands values to the tests through `state`.
+unit "a day of todos" {
+  require rules from "../../rules/todo_rules"
+
+  before all {
+    # once, before the first test: a patch made here lasts the whole unit
+    patch(rules, "today", () => "2026-12-06")
+    state.made = 0
+    state.finished = 0
+  }
+
+  before each {
+    # before every test: a fresh list
+    state.made = state.made + 1
+    state.todos = [{ title: "Buy milk", done: false, due: "2026-12-06" }]
+  }
+
+  after each {
+    # after every test, however it ended
+    state.finished = state.finished + 1
+  }
+
+  after all {
+    # once, after the last test
+    assert.equal(state.finished, 2)
+  }
+
+  test "the hooks gave this test a list" {
+    assert.equal(len(state.todos), 1)
+    assert.equal(rules.dueLabel(state.todos[0]["due"]), "due today")
+    state.todos = [state.todos[0], { title: "Tea", done: true, due: null }]
+    assert.equal(len(state.todos), 2)
+  }
+
+  test "the next test gets a fresh list" {
+    assert.equal(len(state.todos), 1)
+    assert.equal(state.made, 2)
+    assert.equal(state.finished, 1)
+  }
+}
+
+# 4. skip(): a test that cannot run is reported SKIPPED, never passed.
+unit "not yet" {
+  require rules from "../../rules/todo_rules"
+
+  test "titles in right-to-left scripts" {
+    skip("right-to-left titles are not designed yet")
+    assert.equal(rules.cleanTitle("שלום"), "שלום")
+  }
+}

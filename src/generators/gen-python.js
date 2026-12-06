@@ -1,6 +1,6 @@
 'use strict';
 
-const { indent, escapeString, camelToSnake, suiteToSnake, seedsPersona, usesStore, usesWs } = require('./shared');
+const { indent, escapeString, camelToSnake, suiteToSnake, seedsPersona, scenarioNeedsState, usesStore, usesWs } = require('./shared');
 
 // `store.method(...)` is the store validator — the runner's ctx["store"] — in
 // suites, steps and scenarios. A unit has no ctx, so there `store` stays an
@@ -76,6 +76,30 @@ function generate(ast, options = {}) {
     lines.push('    o = h[-1] & 0x0f');
     lines.push('    code = (struct.unpack(">I", h[o:o + 4])[0] & 0x7fffffff) % (10 ** digits)');
     lines.push('    return str(code).zfill(digits)');
+    lines.push('');
+  }
+
+  if (usedFeatures.waitUntil) {
+    // Same contract as the node runtime/wait.js: poll read() until cond(value), return it.
+    lines.push('def _ikt_wait_until(read, cond=None, opts=None):');
+    lines.push('    import json as _j, time as _t');
+    lines.push('    if isinstance(cond, dict) and opts is None: cond, opts = None, cond');
+    lines.push('    opts = opts or {}');
+    lines.push('    interval = float(opts.get("intervalMs", 500))');
+    lines.push('    tries = int(opts["tries"]) if opts.get("tries") is not None else (int(-(-float(opts["timeoutMs"]) // max(1, interval))) + 1 if opts.get("timeoutMs") is not None else 10)');
+    lines.push('    tries = max(1, tries); last = None; last_err = None');
+    lines.push('    for i in range(tries):');
+    lines.push('        try:');
+    lines.push('            last = read(); last_err = None');
+    lines.push('            if (cond(last) if cond else last): return last');
+    lines.push('        except Exception as e:');
+    lines.push('            last_err = e');
+    lines.push('        if i < tries - 1: _t.sleep(interval / 1000)');
+    lines.push('    if opts.get("soft"): return last');
+    lines.push('    try: shown = _j.dumps(last, default=str)');
+    lines.push('    except Exception: shown = str(last)');
+    lines.push('    what = (opts.get("message") + ": ") if opts.get("message") else ""');
+    lines.push('    raise AssertionError("waitUntil: " + what + "not true after %d tries %d ms apart; last value %s%s" % (tries, interval, shown[:400], ("; last error " + str(last_err)) if last_err else ""))');
     lines.push('');
   }
 
@@ -178,7 +202,7 @@ function generate(ast, options = {}) {
 }
 
 function analyzeFeatures(suite) {
-  const features = { mongo: false, sleep: false, random: false, json: false, totp: false };
+  const features = { mongo: false, sleep: false, random: false, json: false, totp: false, waitUntil: false };
 
   function walkExpr(expr) {
     if (!expr) return;
@@ -190,6 +214,7 @@ function analyzeFeatures(suite) {
       if (expr.method === 'randomString') features.random = true;
       if (expr.method === 'jsonStringify') features.json = true;
       if (expr.method === 'totp') features.totp = true;
+      if (expr.method === 'waitUntil') features.waitUntil = true;
     }
     if (expr.type === 'Call') { if (expr.object) walkExpr(expr.object); expr.args.forEach(walkExpr); }
     if (expr.type === 'MemberAccess') walkExpr(expr.object);
@@ -348,7 +373,7 @@ function emitAssertThrows(stmt, lines, depth, suite) {
   lines.push(`${indent(depth + 1)}_ikt_threw = True`);
   if (stmt.catchBody) emitStatements(stmt.catchBody, lines, depth + 1, suite);
   lines.push(`${indent(depth)}if not _ikt_threw:`);
-  lines.push(`${indent(depth + 1)}raise AssertionError('${msg}')`);
+  lines.push(`${indent(depth + 1)}raise AssertionError("${msg}")`);
 }
 
 function emitTry(stmt, lines, depth, suite) {
@@ -473,10 +498,22 @@ function emitMemberAccess(expr) {
   if (expr.object.type === 'Identifier' && expr.object.name === 'ctx') {
     return `ctx["${expr.property}"]`;
   }
-  // res.property → res.get("property") for response objects? No — keep dot notation for simplicity
-  // since Python client returns objects with attributes
+  // A response object is an ikt_api.Obj: a dict whose keys read as attributes.
+  // A key named like a dict METHOD can't (`v.items` is dict.items, not the JSON
+  // field), so in an API suite a plain read of one is written as a subscript.
+  // Not in a unit: there the object is real python code with real attributes.
+  // Nor on `client`: `client.items` is the API category "items" (a namespace,
+  // read as an attribute), and subscripting it left `client["items"]` with no
+  // ctx["client"] in front, a NameError for any category named items, keys, get…
+  const onClient = expr.object.type === 'Identifier' && expr.object.name === 'client';
+  if (!_unitVerbatim && !onClient && DICT_METHODS.has(expr.property)) {
+    return `${emitExpr(expr.object)}["${expr.property}"]`;
+  }
   return `${emitExpr(expr.object)}.${expr.property}`;
 }
+
+const DICT_METHODS = new Set(['items', 'values', 'keys', 'get', 'pop', 'popitem', 'update',
+  'copy', 'clear', 'setdefault', 'fromkeys']);
 
 // Set while a unit is being generated: every name bound by a `require` or
 // declared by a `fn` helper. The API-suite path snake_cases each call because
@@ -560,6 +597,20 @@ function emitCall(expr) {
     }
   }
 
+  // A unit's own runtime: patch/skip/mock doubles (ikt_unit). Only inside a
+  // unit — an API suite has none of it — and only when the unit does not bind
+  // the name itself (checked above: _unitVerbatim wins).
+  if (_unitVerbatim && !expr.object) {
+    switch (expr.method) {
+      case 'patch': return `_ikt_patch(${args})`;
+      case 'skip': return `_ikt_skip(${args})`;
+      case 'mockFn': return '_IktMockFn()';
+      case 'mockReturns': return `_IktMockFn(${expr.args.length ? emitExpr(expr.args[0]) : ''})`;
+      case 'mockResolves':
+        throw new Error('`mockResolves(…)` needs a promise — node only. In python use `mockReturns(…)`.');
+    }
+  }
+
   // Built-in functions
   if (!expr.object) {
     switch (expr.method) {
@@ -602,6 +653,8 @@ function emitCall(expr) {
         return `json.dumps(${emitExpr(expr.args[0])})`;
       case 'totp':
         return `_ikt_totp(${args})`;
+      case 'waitUntil':
+        return `_ikt_wait_until(${args})`;
       case 'len':
         return `len(${emitExpr(expr.args[0])})`;
       case 'keys':
@@ -805,10 +858,22 @@ function generateSteps(ast, options = {}) {
   lines.push('"""');
   lines.push('');
 
+  const body = [];
   for (const step of stepDefs) {
-    emitStepDefPy(step, lines, 0);
+    emitStepDefPy(step, body, 0);
+    body.push('');
+  }
+  // A `try` in a step traces what it caught through _ikt_trace, which only the
+  // scenario module defined: a step whose try did catch raised NameError.
+  if (body.some((l) => l.includes('_ikt_trace'))) {
+    lines.push('import os');
+    lines.push('');
+    lines.push("_ikt_trace_enabled = os.environ.get('IKT_TRACE') == '1'");
+    lines.push('def _ikt_trace(msg):');
+    lines.push("    if _ikt_trace_enabled: print('[IKT TRACE] ' + msg)");
     lines.push('');
   }
+  lines.push(...body);
 
   // Export dict
   lines.push('steps = {');
@@ -938,8 +1003,18 @@ function emitScenarioPy(scenario, lines, depth, ast) {
       const _hasPersonaClausesRow = scenario.clauses.some(c =>
         c.personaName || (c.type === 'AsBlock' && c.clauses && c.clauses.some(ac => ac.personaName))
       );
-      if (scenario.stateVars.length > 0 || _hasPersonaClausesRow || seedsPersona(scenario)) {
+      if (_hasPersonaClausesRow || scenarioNeedsState(scenario, ast)) {
         lines.push(`${indent(depth + 1)}state = {}`);
+        lines.push('');
+      }
+
+      // Background as a before hook, as for a scenario without rows (and as
+      // node does for each row): it used to be left out of every row.
+      if (ast && ast.background) {
+        lines.push(`${indent(depth + 1)}def _background(ctx):`);
+        emitStatements(ast.background.body, lines, depth + 2, null);
+        lines.push('');
+        lines.push(`${indent(depth + 1)}before(_background)`);
         lines.push('');
       }
 
@@ -975,7 +1050,7 @@ function emitScenarioPy(scenario, lines, depth, ast) {
   const hasPersonaClauses = scenario.clauses.some(c =>
     c.personaName || (c.type === 'AsBlock' && c.clauses && c.clauses.some(ac => ac.personaName))
   );
-  if (scenario.stateVars.length > 0 || hasPersonaClauses || seedsPersona(scenario)) {
+  if (hasPersonaClauses || scenarioNeedsState(scenario, ast)) {
     lines.push(`${indent(depth + 1)}state = {}`);
     lines.push('');
   }
@@ -1271,22 +1346,71 @@ function pyIdent(name) {
   return name.replace(/\.py$/, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
+// Which of the runtime's own names (patch, skip, MockFn) the units use — a
+// builtin call not shadowed by a name the unit binds itself, or a mock.
+function unitRuntimeNamesPy(units) {
+  const used = { patch: false, skip: false, mockFn: false };
+  for (const u of units) {
+    const own = new Set((u.helpers || []).map(h => h.name));
+    for (const req of (u.requires || [])) (req.names || [req.binding]).forEach(n => own.add(n));
+    for (const m of (u.mocks || [])) if (m.binding) own.add(m.binding);
+    if ((u.mocks || []).length) used.mockFn = true;
+    walkCalls(u, (c) => {
+      if (c.object || own.has(c.method)) return;
+      if (c.method === 'patch') used.patch = true;
+      else if (c.method === 'skip') used.skip = true;
+      else if (c.method === 'mockFn' || c.method === 'mockReturns') used.mockFn = true;
+    });
+  }
+  return used;
+}
+
+function walkCalls(node, visit) {
+  if (Array.isArray(node)) { node.forEach(n => walkCalls(n, visit)); return; }
+  if (!node || typeof node !== 'object') return;
+  if (node.type === 'Call') visit(node);
+  for (const k of Object.keys(node)) {
+    const v = node[k];
+    if (v && typeof v === 'object') walkCalls(v, visit);
+  }
+}
+
 function generateUnit(ast, options = {}) {
   const units = ast.units || [];
   if (units.length === 0) return '';
   storeScope = false;
 
+  // `mock` in python: the module's members are replaced by recording doubles
+  // (ikt_unit.MockFn) for the unit's duration and put back after it, even when
+  // a test fails. What python cannot mean is refused, never dropped — a test
+  // silently running against the REAL collaborator would pass for the wrong
+  // reason.
   for (const unit of units) {
-    if ((unit.mocks || []).length) {
-      // Refused, not dropped: a test that silently runs against the REAL
-      // collaborator it meant to replace would pass for the wrong reason.
-      throw new Error(`unit "${unit.name}": \`mock\` is not supported by the python unit generator yet `
-        + '(node only). Inject the collaborator through a helper instead, or compile this unit for node.');
+    for (const mock of (unit.mocks || [])) {
+      if (!mock.members.length) {
+        throw new Error(`unit "${unit.name}": \`mock "${mock.path}" {}\` (jest's automock) has no python `
+          + 'equivalent — list the members to replace.');
+      }
+      const resolves = mock.members.filter(m => m.mode === 'resolves').map(m => m.name);
+      if (resolves.length) {
+        throw new Error(`unit "${unit.name}": \`resolves\` (${resolves.join(', ')}) needs a promise — `
+          + 'node only. In python use `returns`.');
+      }
     }
   }
 
   const rewrite = typeof options.rewriteRequirePath === 'function'
     ? options.rewriteRequirePath : (p) => p;
+
+  // The runtime's patch/skip/MockFn are imported under private names only when
+  // a unit uses them, so a unit that binds `patch` or `skip` itself keeps its
+  // own, and a file using none of it compiles exactly as before.
+  const used = unitRuntimeNamesPy(units);
+  const extra = [
+    used.patch && 'patch as _ikt_patch',
+    used.skip && 'skip as _ikt_skip',
+    used.mockFn && 'MockFn as _IktMockFn',
+  ].filter(Boolean);
 
   const lines = [];
   lines.push('"""');
@@ -1295,16 +1419,26 @@ function generateUnit(ast, options = {}) {
   lines.push(options.editHint || 'Edit the .ikt source and recompile.');
   lines.push('"""');
   lines.push('');
-  lines.push('from ikt_unit import unit, assert_, as_error, load_file');
+  lines.push(`from ikt_unit import unit, assert_, as_error, load_file${extra.map(e => ', ' + e).join('')}`);
   lines.push('');
 
   // Requires are hoisted to module scope, so — as in gen-node — one name bound
   // to two different modules is refused instead of the later import silently
-  // shadowing the earlier one.
+  // shadowing the earlier one. A mock imports its module the same way: by its
+  // binding, or a private holder name when it has none.
   const bound = new Map();
   const verbatim = new Set();
+  const mockHolder = new Map();   // mock node → the name its module is bound to
   for (const unit of units) {
-    for (const req of (unit.requires || [])) {
+    const imports = [
+      ...(unit.mocks || []).map(m => {
+        const binding = m.binding || `_ikt_mocked_${pyIdent(rewrite(m.path))}`;
+        mockHolder.set(m, binding);
+        return { names: null, binding, path: m.path };
+      }),
+      ...(unit.requires || []),
+    ];
+    for (const req of imports) {
       const target = rewrite(req.path);
       const names = req.names || [req.binding];
       for (const n of names) {
@@ -1344,10 +1478,35 @@ function generateUnit(ast, options = {}) {
     try {
       lines.push('');
       lines.push(`def _unit_${ui}(test):`);
+      const hooks = u.hooks || { beforeAll: [], beforeEach: [], afterEach: [], afterAll: [] };
+      const hookList = [
+        ['beforeAll', 'before_all'], ['beforeEach', 'before_each'],
+        ['afterEach', 'after_each'], ['afterAll', 'after_all'],
+      ];
+      // `state` carries what a hook makes to the tests (state.dir = …); a dict
+      // the nested functions share, as a suite's module-level `state` is.
+      if (hookList.some(([k]) => hooks[k].length) || (u.stateVars || []).length) {
+        lines.push(`${indent(1)}state = {}`);
+      }
+      for (const m of (u.mocks || [])) {
+        const members = m.members.map(mm => `"${escapeString(mm.name, 'python')}": _IktMockFn(`
+          + `${mm.mode === 'returns' ? emitExpr(mm.value) : ''})`);
+        lines.push(`${indent(1)}test.mock(${mockHolder.get(m)}, {${members.join(', ')}})`);
+      }
       for (const h of (u.helpers || [])) {
         lines.push(`${indent(1)}def ${h.name}(${h.params.join(', ')}):`);
         emitStatements(h.body, lines, 2, null);
         lines.push('');
+      }
+      for (const [key, method] of hookList) {
+        hooks[key].forEach((block, hi) => {
+          const fname = `_${method}_${hi}`;
+          lines.push(`${indent(1)}def ${fname}():`);
+          emitStatements(block.body || [], lines, 2, null);
+          if (!(block.body || []).length) lines.push(`${indent(2)}pass`);
+          lines.push(`${indent(1)}test.${method}(${fname})`);
+          lines.push('');
+        });
       }
       (u.tests || []).forEach((t, ti) => {
         lines.push(`${indent(1)}def _test_${ti}():`);
@@ -1380,4 +1539,35 @@ function generateUnit(ast, options = {}) {
   return lines.join('\n');
 }
 
-module.exports = { generate, generateSteps, generateScenario, generateUnit, stepNameToFunc };
+// Standard-library modules the builtins emit calls into (isoDate/epochZero/date
+// → datetime, base64() → base64, timestamp() → time). The generators only ever
+// imported `time` for sleep(), so a suite using isoDate() failed at run time
+// with NameError: name 'datetime' is not defined. Added after the module
+// docstring of every generated file that uses one and does not import it.
+const STDLIB_USES = [
+  ['datetime', /(?<![\w.])datetime\.(datetime|timedelta)\b/],
+  ['base64', /(?<![\w.])base64\.b64encode\(/],
+  ['time', /(?<![\w.])time\.(time|sleep)\(/],
+];
+function withStdlibImports(code) {
+  if (!code) return code;
+  const missing = STDLIB_USES.filter(([mod, re]) => re.test(code) && !new RegExp(`^import ${mod}$`, 'm').test(code)).map(([mod]) => mod);
+  if (!missing.length) return code;
+  const lines = code.split('\n');
+  let at = 0;
+  if (lines[0] === '"""') {
+    const end = lines.indexOf('"""', 1);
+    if (end > 0) at = end + 1;
+  }
+  lines.splice(at, 0, ...(at ? [''] : []), ...missing.map((m) => `import ${m}`));
+  return lines.join('\n');
+}
+const finish = (fn) => (...a) => withStdlibImports(fn(...a));
+
+module.exports = {
+  generate: finish(generate),
+  generateSteps: finish(generateSteps),
+  generateScenario: finish(generateScenario),
+  generateUnit: finish(generateUnit),
+  stepNameToFunc,
+};

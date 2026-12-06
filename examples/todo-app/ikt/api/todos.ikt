@@ -1,0 +1,59 @@
+# API tests for the to-do server, compiled to THREE languages from this file:
+#   Node    generated/node/api/todos.test.js   (runs on IKT's Node runner)
+#   Python  generated/python/api/todos.py      (runs on runtime/python/ikt_api.py)
+#   Bash    generated/bash/api/todos.sh        (curl + jq, through helpers/ikt-bash.sh)
+# Bash is the most limited target, so this file sticks to what all three can do;
+# ikt/api/tidying.ikt uses the things only Node and Python can.
+#
+# `client.todos.todosCreate(...)` is the action "todos-create" in actions.json.
+# The [todos-get] after a test's name says which actions the test covers.
+suite todos {
+  state id
+
+  # Runs once, before the first test. `state` carries the new todo's id to the tests.
+  before {
+    res = client.todos.todosCreate({ title: "  Buy   milk " })
+    state.id = res.id
+  }
+
+  test "a new todo is stored with a clean title" [todos-get] {
+    res = client.todos.todosGet(state.id)
+    assert.equal(res.title, "Buy milk")
+    assert.shape(res, { id: "string", title: "string", done: "boolean", label: "string" })
+  }
+
+  test "a todo can be completed" [todos-complete, todos-get] {
+    client.todos.todosComplete(state.id)
+    res = client.todos.todosGet(state.id)
+    assert.equal(res.label, "done")
+  }
+
+  test "the list includes it" [todos-list] {
+    res = client.todos.todosList()
+    assert.isArray(res)
+    assert.notEmpty(res)
+  }
+
+  test "an empty title is a 400" [todos-create] {
+    assert.throws "an empty title should be refused" {
+      client.todos.todosCreate({ title: "   " })
+    } catch (err) {
+      assert.statusError(err, 400)
+    }
+  }
+
+  test "an unknown todo is a 404" [todos-get] {
+    assert.throws "reading a missing todo should fail" {
+      client.todos.todosGet("no-such-id")
+    } catch (err) {
+      assert.statusError(err, 404)
+    }
+  }
+
+  # Runs once, after the last test, whatever happened. A bare `try` ignores errors.
+  after {
+    try {
+      client.todos.todosDelete(state.id)
+    }
+  }
+}

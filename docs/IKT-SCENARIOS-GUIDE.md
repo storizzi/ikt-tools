@@ -1,6 +1,30 @@
 # IKT Scenarios Guide
 
-Comprehensive reference for IKT scenario constructs — Given/When/Then flows, reusable steps, tags, data-driven tests, cross-user testing, and stubs.
+A scenario is a user story written as Given/When/Then, built from reusable **steps**:
+
+```ikt
+step "a todo exists" (title) {
+  res = client.todos.todosCreate({ title: title })
+  state.id = res.id
+}
+
+scenario "Completing a todo" {
+  state id
+  given "a todo exists" ("Buy milk")
+  when  { client.todos.todosComplete(state.id) }
+  then  { assert.equal(client.todos.todosGet(state.id).done, true) }
+}
+```
+
+Steps live in their own `.ikt` files and are shared by every scenario that names them, so a
+story reads like a sentence and the "how" is written once. A scenario calls the same client an
+API suite does, so it can check a service; tagged `@ui`, `@ios` or `@android`, it drives a
+browser or a phone simulator instead. [`examples/todo-app`](../examples/todo-app) has runnable
+scenarios against an API and a web page.
+
+This guide covers every scenario construct: steps, tags, data-driven tables, several users in
+one story (`as` blocks), stubs, personas and devices. Its longer examples come from a kanban-board
+app (boards, cards, items); read `client.<area>.<action>(…)` as "whatever your client offers".
 
 ## Table of Contents
 
@@ -22,7 +46,7 @@ Comprehensive reference for IKT scenario constructs — Given/When/Then flows, r
 
 ## Basic Scenarios
 
-Scenarios are sequential test flows using Given/When/Then clauses. Place them in `tests-ikt/scenarios/` as `.ikt` files.
+Scenarios are sequential test flows using Given/When/Then clauses, one or more per `.ikt` file (for example under `tests/ikt/scenarios/`).
 
 ```ikt
 scenario "Create and verify a board" {

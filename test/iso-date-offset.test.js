@@ -46,6 +46,16 @@ check('node: negative offset is carried through', node.includes('new Date(Date.n
 const python = compile('python');
 check('python: no-arg form unchanged', python.includes('datetime.datetime.utcnow().isoformat() + "Z"'));
 check('python: offset form uses timedelta(milliseconds=)', python.includes('datetime.timedelta(milliseconds=(3600000))'));
+// The generated module must import what those expressions use: it never did,
+// so any python suite with isoDate() failed with NameError: name 'datetime'.
+check('python: imports datetime', /^import datetime$/m.test(python));
+if (!require('child_process').spawnSync('python3', ['--version']).error) {
+  const expr = python.match(/\(datetime\.datetime\.utcnow\(\) \+ datetime\.timedelta\(milliseconds=\(3600000\)\)\)\.isoformat\(\) \+ "Z"/);
+  const header = python.split('\n').filter((l) => /^import /.test(l)).join('\n');
+  const out = expr ? execSync('python3 -W ignore -', { input: `${header}\nprint(${expr[0]})`, encoding: 'utf8' }).trim() : '';
+  const delta = Date.parse(out) - Date.now();
+  check('python: the imports + offset expression run and land an hour ahead', delta > 3500000 && delta < 3700000, `got ${out}`);
+}
 
 const bash = compile('bash');
 check('bash: no-arg form unchanged', bash.includes('$(date -u +%Y-%m-%dT%H:%M:%SZ)'));

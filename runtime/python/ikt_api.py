@@ -59,7 +59,9 @@ assert_ = _ApiAssert()
 
 class Obj(dict):
     """A dict whose keys read as attributes too; a missing one reads as None,
-    as a missing property does in the node runtime."""
+    as a missing property does in the node runtime. A key named like a dict
+    method (`items`, `values`, `keys`, …) can't read as an attribute - the
+    method wins - so the python generator writes those members as `x["items"]`."""
 
     def __getattr__(self, name):
         try:
@@ -71,12 +73,43 @@ class Obj(dict):
         self[name] = value
 
 
+class Arr(list):
+    """A JSON array with the array methods a suite writes as in node:
+    `rows.map(r => r.id)`, `filter`, `find` (None when nothing matches),
+    `some`, `every`, `includes`, `indexOf`, `join`. Still a list: len(),
+    indexing, `in` and iteration are unchanged."""
+
+    def map(self, fn):
+        return Arr(fn(v) for v in self)
+
+    def filter(self, fn):
+        return Arr(v for v in self if fn(v))
+
+    def find(self, fn):
+        return next((v for v in self if fn(v)), None)
+
+    def some(self, fn):
+        return any(fn(v) for v in self)
+
+    def every(self, fn):
+        return all(fn(v) for v in self)
+
+    def includes(self, value):
+        return value in self
+
+    def indexOf(self, value):
+        return self.index(value) if value in self else -1
+
+    def join(self, sep=","):
+        return sep.join(str(v) for v in self)
+
+
 def wrap(value):
-    """Turn decoded JSON into Obj all the way down."""
+    """Turn decoded JSON into Obj and Arr all the way down."""
     if isinstance(value, dict):
         return Obj({k: wrap(v) for k, v in value.items()})
     if isinstance(value, list):
-        return [wrap(v) for v in value]
+        return Arr(wrap(v) for v in value)
     return value
 
 

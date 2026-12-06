@@ -55,7 +55,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def do_GET(self):
-        self._send(200, {"notes": H.notes}) if self.path == "/notes" else self._send(404, {"error": "no such route"})
+        self._send(200, {"notes": H.notes, "items": len(H.notes), "values": ["v"]}) if self.path == "/notes" else self._send(404, {"error": "no such route"})
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if not body.get("text"):
@@ -105,6 +105,20 @@ suite notes {
     assert.equal(list.notes[0].text, "first")
   }
 
+  test "dict-method keys and array methods read as in node" [notes-list] {
+    list = client.get("/notes")
+    assert.equal(list.items, 1, "items is the JSON field, not dict.items")
+    assert.equal(list.values[0], "v")
+    assert.equal(list.notes.map(n => n.text)[0], "first")
+    assert.equal(list.notes.find(n => n.text == "first").text, "first")
+    assert.equal(list.notes.find(n => n.text == "nope"), null)
+    assert.equal(len(list.notes.filter(n => n.text == "nope")), 0)
+    assert.ok(list.notes.some(n => n.text == "first"))
+    assert.ok(list.notes.map(n => n.text).includes("first"))
+    again = client.post("/notes", list.notes[0])
+    assert.equal(again.count, 2, "a response object posts back as JSON")
+  }
+
   test "a missing field is a 400" [notes-create] {
     assert.throws "an empty note is refused" {
       client.post("/notes", {})
@@ -149,6 +163,9 @@ try { out = JSON.parse(run.stdout.trim().split('\n').pop()); } catch (e) {
 const by = Object.fromEntries(out.results.map(r => [`${r.unit} › ${r.test}`, r]));
 check('a created note is listed (before ran once, JSON reads as attributes)',
   by['notes › a created note is listed']?.ok, JSON.stringify(by['notes › a created note is listed']));
+check('dict-method keys read as JSON fields; arrays have map/filter/find/some/includes; an Obj posts back',
+  by['notes › dict-method keys and array methods read as in node']?.ok,
+  JSON.stringify(by['notes › dict-method keys and array methods read as in node']));
 check('assert.statusError matches an HttpError status (400)',
   by['notes › a missing field is a 400']?.ok, JSON.stringify(by['notes › a missing field is a 400']));
 check('the generic client.http raises for a 404',

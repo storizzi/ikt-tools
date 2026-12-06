@@ -500,6 +500,9 @@ function emitCall(expr, ctx) {
       }
       case 'jsonStringify':
         return `$(echo ${emitExpr(expr.args[0], ctx)} | jq -c .)`;
+      case 'waitUntil':
+        // A polling loop over closures has no honest bash form: refuse rather than run once.
+        throw new Error('waitUntil() is not supported by the bash backend (use the node or python target)');
       case 'totp':
         // Needs oathtool (oath-toolkit) and a bare base32 secret; without it the
         // command fails, so a bash 2FA run fails loudly rather than sending "".
@@ -613,7 +616,10 @@ function emitApiCall(expr, ctx) {
       for (const param of actionMeta.pathParams) {
         if (argIdx < args.length) {
           const paramVal = emitBashPathParam(args[argIdx], ctx);
-          apiPath = apiPath.replace(`:${param.name}`, paramVal);
+          // A catalog names a path parameter as a string ('id', the documented
+          // form) or as { name }, and writes it in the path as {id} or :id.
+          const name = typeof param === 'string' ? param : param.name;
+          apiPath = apiPath.replace(`{${name}}`, paramVal).replace(`:${name}`, paramVal);
           argIdx++;
         }
       }
@@ -699,7 +705,10 @@ function emitBashArg(expr, ctx) {
   if (expr.type === 'StringLiteral') {
     return `"${escapeString(expr.value, 'bash')}"`;
   }
-  return emitExpr(expr, ctx);
+  const out = emitExpr(expr, ctx);
+  // A command substitution as an argument must be quoted, or a value with a
+  // space ("Buy milk") reaches the assert as two words.
+  return /^\$\(.*\)$/s.test(out) ? `"${out}"` : out;
 }
 
 function emitMongoCall(expr, ctx) {

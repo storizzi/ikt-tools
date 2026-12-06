@@ -456,7 +456,8 @@ function compileSteps(source, options = {}) {
  * @param {string} source - IKT source containing scenarios
  * @param {object} options
  * @param {string} options.lang - Target language
- * @param {Array}  options.stepModules - Array of { varName, path } for step imports
+ * @param {Array}  options.stepModules - Array of { varName, path, module } for step imports
+ *   (node requires `path`; python imports `module`, a dotted name such as `steps.common`)
  * @param {string} [options.basePath] - Directory of the source file (for import resolution)
  * @param {string} [options.platform] - For multi-platform UI scenarios (e.g. tagged
  *   @ios @android): emit ONLY this platform's variant. Errors if the scenario does
@@ -500,6 +501,17 @@ function compileScenario(source, options = {}) {
   const gen = generators[lang];
   if (!gen || !gen.generateScenario) {
     return { code: '', errors: [new Error(`Generator '${lang}' does not support scenarios`)], ast, platforms: [], variants: {} };
+  }
+
+  // Python imports a step module by its dotted name (`steps.common`), not by the
+  // path node uses; without one the generator wrote `from undefined import …`.
+  if (lang === 'python') {
+    const nameless = (options.stepModules || []).filter((m) => !m.module);
+    if (nameless.length) {
+      return { code: '', errors: nameless.map((m) => new Error(
+        `stepModules: "${m.varName}" has no \`module\`: python imports steps by module name, e.g. { varName: '${m.varName}', path: '../steps/common', module: 'steps.common' }`
+      )), ast, platforms: [], variants: {} };
+    }
   }
 
   // Platform tags of the first UI scenario ([] for non-UI files or generators

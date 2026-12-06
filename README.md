@@ -39,11 +39,52 @@ suite todos {
 }
 ```
 
+## Why would I use it?
+
+Most projects write tests in the language of the code: jest for JavaScript, pytest for Python,
+XCTest for Swift. That works until the same behaviour has to be tested in more than one place:
+
+- an **API** tested from Node in CI, from Python by a data team, and with `curl` on a box with
+  nothing installed;
+- **one algorithm ported** to Swift and Kotlin for an iOS and an Android app, which must agree;
+- **user stories** ("given a todo exists, when I complete it, then…") that should run against the
+  API today and through the web page or a phone simulator tomorrow.
+
+With IKT you write each test once, in a small language that only says what the test does, and
+compile it to each place it has to run. The output is plain test code you can read, so nothing is
+hidden: open a generated file beside its `.ikt` source to see exactly what a line became.
+
+If your project has one language and one kind of test, plain jest or pytest is simpler. IKT pays
+off when tests have to cross languages or platforms, or when you want one readable record of what
+the system is supposed to do.
+
+## The ideas in two minutes
+
+| Word | Means |
+|---|---|
+| **`.ikt` source** | The test as you write it. Commit these. |
+| **generated code** | What the compiler writes from it: a `.test.js`, `.py`, `.sh`, `.swift` or `.kt` file. Run these. |
+| **`unit`** | Tests that call your own functions directly, in process. No server. |
+| **`suite`** | Tests of a running service, through its API. |
+| **`scenario` / `step`** | A user story in Given/When/Then form, built from reusable steps. Can drive the API, a browser or a phone simulator. |
+| **action catalog** | For API suites: the list of endpoints your service has. A test names the endpoints it covers, and a misspelt one is a compile error. |
+| **client** | For API suites: the object the tests call (`client.todos.todosGet(id)`). You provide it, usually generated from your routes or OpenAPI spec. |
+| **`ctx`** | What the runner hands each test at run time: the client, plus anything else you put there. |
+| **`state`** | Values shared between a suite's or unit's hooks and its tests (`state.id = …` in `before`, `state.id` in a test). |
+| **runtime** | IKT's small runner the generated code uses (`runtime/node`, `runtime/python/ikt_unit.py`, …). No other dependencies. |
+
+**See it working:** [`examples/`](examples) holds small runnable projects, and
+[`examples/todo-app`](examples/todo-app) tests one to-do app every way IKT can: its rules as
+functions in Node, Python, Swift and Kotlin, its API from Node, Python and Bash, and its user
+stories against the API and in a browser.
+
 > **Status:** pre-1.0 (current version in [CHANGELOG.md](CHANGELOG.md)). The language is in daily
 > use, but minor versions can still change generated output. See [VERSIONING.md](VERSIONING.md).
 
 ## Contents
 
+- [Why would I use it?](#why-would-i-use-it)
+- [The ideas in two minutes](#the-ideas-in-two-minutes)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Quick start: a unit suite](#quick-start-a-unit-suite)
@@ -173,6 +214,30 @@ suite cart
 
 Commit the `.ikt` sources. Whether you also commit `generated/` is up to you (see
 [VERSIONING.md](VERSIONING.md#if-you-commit-generated-output)).
+
+**Setup, fakes and skips.** A unit can prepare each test with `before each { … }` (and
+`after each`, `before all`, `after all`), swap a collaborator for one test with
+`patch(module, "name", fake)` (put back automatically, even when the test fails), and report a
+test that can't run here with `skip("why")`:
+
+```ikt
+unit "basket" {
+  require { Basket } from "../src/basket.js"
+  require catalog from "../src/catalog.js"
+
+  before each { state.basket = new Basket() }        # a fresh basket for every test
+
+  test "a basket adds up its prices" {
+    patch(catalog, "priceOf", (sku) => ({ "tea": 3, "milk": 1 })[sku])   # this test only
+    state.basket.add("tea").add("milk")
+    assert.equal(state.basket.total(), 4)
+  }
+}
+```
+
+The same unit compiles to **Python** with `lang: 'python'` and runs on IKT's Python runner
+(no pytest); [`examples/python-unit`](examples/python-unit) shows hooks, `patch`, mocks and
+`skip` there, with fixtures written in plain Python.
 
 ## Quick start: an API suite
 

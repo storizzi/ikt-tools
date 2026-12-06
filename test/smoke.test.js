@@ -73,6 +73,29 @@ check('python: snake_cases the method', py.includes('demo_get'), 'missing demo_g
 const bash = ikt.compile(SOURCE, { lang: 'bash', displayName: 'Demo', description: '', actions: ACTIONS }).code;
 check('bash: resolves action to api_call', /api_call\s+GET/.test(bash), 'no api_call GET');
 
+// A path parameter reaches the path. Catalogs name it as a string ('id', as
+// above) or as { name }, and write it as {id} or :id; bash used to read only
+// param.name and only replace ':name', so '/demo/{id}' went out unchanged and
+// the id was dropped.
+const getLine = (code) => (code.split('\n').find((l) => /api_call\s+GET/.test(l)) || '');
+check('bash: {id} in the path takes the argument', getLine(bash).includes('"/demo/$') && !getLine(bash).includes('{id}'), getLine(bash));
+const colon = ikt.compile(SOURCE, { lang: 'bash', displayName: 'Demo', description: '',
+  actions: ACTIONS.map((a) => ({ ...a, path: a.path.replace('{id}', ':id'), pathParams: a.pathParams.map((n) => ({ name: n })) })) }).code;
+check('bash: :id with { name } params takes the argument', getLine(colon).includes('"/demo/$') && !getLine(colon).includes(':id'), getLine(colon));
+
+// A command substitution passed to an assert is quoted, or a value with a space
+// ("Hello there") reaches the assert as two words.
+const spaced = ikt.compile(`
+suite demo {
+  test "a title" [demo-get] {
+    res = client.demo.demoGet("x")
+    assert.equal(res.title, "Hello there")
+  }
+}
+`, { lang: 'bash', displayName: 'Demo', description: '', actions: ACTIONS }).code;
+const eqLine = spaced.split('\n').find((l) => l.includes('assert_equal')) || '';
+check('bash: a $(...) argument is double-quoted', /assert_equal "\$\(/.test(eqLine), eqLine);
+
 console.log('');
 if (failures > 0) {
   console.error(`FAILED: ${failures} check(s) failed.`);
